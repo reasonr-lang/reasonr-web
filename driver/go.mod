@@ -4,9 +4,9 @@ go 1.27.4
 
 require (
 	github.com/mxschmitt/playwright-go v0.6401.0
-	github.com/tycheg/reasonr-compiler v0.7.4
-	github.com/tycheg/reasonr-engine v0.7.4
-	github.com/tycheg/reasonr-engine/port v0.7.1
+	github.com/tycheg/reasonr-compiler v0.7.5
+	github.com/tycheg/reasonr-engine v0.7.5
+	github.com/tycheg/reasonr-engine/port v0.7.5
 )
 
 require (

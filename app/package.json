@@ -8,7 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@tycheg/reasonr-auth-web": "0.7.3",
+    "@tycheg/reasonr-auth-web": "0.7.5",
     "@tycheg/reasonr-runtime": "*",
     "@tycheg/reasonr-std-ui": "*",
     "react": "^19.3.1",

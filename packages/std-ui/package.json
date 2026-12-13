@@ -1,6 +1,6 @@
 {
   "name": "@tycheg/reasonr-std-ui",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "The standard ReasonR primitive catalog on Ant Design",
   "license": "Apache-2.0",
   "repository": {
