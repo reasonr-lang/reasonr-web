@@ -4,6 +4,7 @@
   "type": "module",
   "description": "The ReasonR web runtime and the standard primitive catalog (RFC §22)",
   "workspaces": [
+    "packages/core",
     "packages/runtime",
     "packages/std-ui",
     "packages/vite",

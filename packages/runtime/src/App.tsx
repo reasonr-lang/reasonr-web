@@ -1,16 +1,11 @@
 // The app shell: login, the manifest, the routes /ui/{App}/{Screen}?parameters,
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Api, ApiError } from "./api";
-import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
+import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
 } from "./session";
-import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
-import { receipt, sendReceipts } from "./receipts";
-import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
-import { randomUUID } from "./uuid";
 import { PhoneForm, phonePending, usePhoneStep, type PhoneStep } from "./phone";
 
 export interface AppProps {

@@ -1,21 +1,8 @@
 // Sign-in (RFC §22): in the engine's test mode — "sign in as" an actor or a
 // role, in production — OIDC, the authorization code and PKCE.
-import type { Login } from "./types";
-import { randomUUID } from "./uuid";
+import { randomUUID, type ActAs, type Login, type Session } from "@tycheg/reasonr-core";
 
-export interface Session {
-  /** The value of the Authorization header; "" — the engine's session cookie. */
-  authorization: string;
-  /**
-   * The engine keeps the session (BFF, reasonr-auth plan 0035): the
-   * browser has only its httpOnly cookie, and requests say they ride it.
-   */
-  cookie?: boolean;
-  /** The actor identifier — the value of me; roles have none. */
-  me?: string;
-  /** Who signed in — for display. */
-  label: string;
-}
+export type { ActAs, Session } from "@tycheg/reasonr-core";
 
 const key = "reasonr.session";
 
@@ -37,19 +24,6 @@ export function saveSession(s: Session | null) {
   }
 }
 
-/**
- * Acting as a user of an app (X-Reasonr-Act-As): an administrator works in
- * the app as that person. Each browser tab keeps its own for each app, so
- * tabs of one browser act as different people at once.
- */
-export interface ActAs {
-  /** The user's identifier: the app's actor. */
-  id: string;
-  /** Who it is — for display. */
-  label: string;
-  /** The actor type, once the manifest names it: the WebSocket needs it. */
-  actor?: string;
-}
 
 const actAsKey = (app: string) => "reasonr.actAs." + app;
 const recentKey = "reasonr.actAs.recent";

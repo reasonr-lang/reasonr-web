@@ -1,7 +1,7 @@
 // Acting as a user: the tab's user from #as=…, the header on every request
 // and the WebSocket's subprotocol.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Api, actAsHeader } from "../src/api";
+import { Api, actAsHeader } from "../../core/src/api";
 import { actAsURL, loadActAs, loadSession, openActingAs, recentActAs, saveActAs, saveSession, takeActAs, takeSession } from "../src/session";
 
 const admin = { authorization: "Test role=admin", label: "admin" };
