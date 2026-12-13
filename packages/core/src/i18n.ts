@@ -116,7 +116,7 @@ const texts: Record<Lang, Record<string, string>> = {
 /** detectLang is the saved choice, then the browser's language, then English. */
 export function detectLang(): Lang {
   try {
-    const saved = localStorage.getItem(storeKey);
+    const saved = globalThis.localStorage?.getItem(storeKey);
     if (saved && (languages as readonly string[]).includes(saved)) return saved as Lang;
   } catch {
     // storage is unavailable
@@ -128,7 +128,7 @@ export function detectLang(): Lang {
 /** saveLang keeps the user's choice. */
 export function saveLang(l: Lang) {
   try {
-    localStorage.setItem(storeKey, l);
+    globalThis.localStorage?.setItem(storeKey, l);
   } catch {
     // storage is unavailable
   }

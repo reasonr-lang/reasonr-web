@@ -1,0 +1,15 @@
+// @tycheg/reasonr-core is the part of the ReasonR runtime that knows no
+// platform (compiler plan 0044): the app API, the screen descriptions and
+// their state, the bindings, the forms, the texts, the receipts. The web
+// runtime (@tycheg/reasonr-runtime) and the mobile one are shells over it:
+// each gives its Host (a labelled box, a link, the automatic UI, the form
+// of a label).
+export { actAsHeader, sessionHeader, Api, ApiError, fileToken, tokens, wsCredentials, type FileValue, type UploadedFile } from "./api";
+export {
+  inputId, propName, renderRoot, ScreenContext, ScreenView, setHost, useLabel, useScreen,
+  type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type Sorting,
+} from "./screen";
+export { receipt, sendReceipts, type Receipt } from "./receipts";
+export { detectLang, formatValue, humanize, LangContext, languages, locale, permissionLabel, saveLang, useLang, useT, type Lang, type LangState } from "./i18n";
+export { randomUUID } from "./uuid";
+export type * from "./types";

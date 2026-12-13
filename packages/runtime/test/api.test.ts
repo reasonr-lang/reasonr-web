@@ -1,6 +1,6 @@
 // The app API client: what a command sends.
 import { describe, expect, it, vi } from "vitest";
-import { Api, tokens } from "../src/api";
+import { Api, tokens } from "../../core/src/api";
 
 describe("command arguments", () => {
   it("a file a query gave goes back as its token, in lists and values too", () => {

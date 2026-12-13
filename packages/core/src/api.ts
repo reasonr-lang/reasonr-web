@@ -1,6 +1,5 @@
 // The client of the app API (adapters/http/appapi; RFC §22).
-import type { CommandResult, Login, Manifest, Notification, Screen, ScreenData, Value } from "./types";
-import type { ActAs, Session } from "./session";
+import type { ActAs, CommandResult, Login, Manifest, Notification, Screen, ScreenData, Session, Value } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public body: string) {
@@ -176,7 +175,7 @@ export class Api {
   subscribe(on: (n: Notification) => void, onChange?: (position: number, types?: string[]) => void): () => void {
     // Acting as a user, the WebSocket waits for the actor type the manifest names.
     if (!this.session || (this.actAs && !this.actAs.actor)) return () => {};
-    const url = new URL(this.base + "/api/ws" + (onChange ? "?changes=1" : ""), location.href);
+    const url = new URL(this.base + "/api/ws" + (onChange ? "?changes=1" : ""), globalThis.location?.href ?? this.base);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     // The engine's session rides its cookie: the subprotocol carries no credentials.
     const protocols = this.session.cookie ? ["reasonr"] : ["reasonr", wsCredentials(this.session.authorization)];

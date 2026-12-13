@@ -1,6 +1,6 @@
 // UI receipts (pilot plan F16): what reached the user — an error or a
 // notification shown, a screen opened. The UI test runner reads them in the
-// page (window.__reasonr.receipts) to check that the user got what the
+// page (globalThis.__reasonr.receipts) to check that the user got what the
 // engine sent; an app whose manifest asks for them also sends them to the
 // engine in batches (POST /app/{App}/_receipts), for metrics now and
 // product analytics later.
@@ -15,7 +15,7 @@ export interface Receipt {
 type Hooks = { inputs: Record<string, unknown>; receipts?: Receipt[] };
 
 function hooks(): Hooks {
-  const w = window as unknown as { __reasonr?: Hooks };
+  const w = globalThis as unknown as { __reasonr?: Hooks };
   return (w.__reasonr ??= { inputs: {} });
 }
 

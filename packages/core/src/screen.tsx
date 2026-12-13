@@ -1,7 +1,9 @@
 // Running a screen description (RFC §22.4–22.10): binding the values of
 // scopes, node data, command forms, parts, events and navigation, labels
 // for UI tests. Primitive implementations get ready properties — there is
-// no model in them.
+// no model in them. Nothing here knows the platform: the elements of its
+// own (a labelled box, a link, the automatic UI) and the form of a label
+// come from the host, the web's or the phone's (compiler plan 0044).
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
@@ -89,6 +91,38 @@ export interface RR {
 /** Primitive implementations by name. */
 export type Registry = Record<string, ComponentType<any>>;
 
+/**
+ * The platform's side of a screen: the web runtime's and the mobile
+ * runtime's. A label is data-rr on the web, testID and the accessibility
+ * id on a phone; the test runner's hooks live on globalThis.__reasonr on
+ * both.
+ */
+export interface Host {
+  /** The attributes of a label rr, with the value a check reads. */
+  label(rr: string, value?: Value): Attrs;
+  /** The attributes of an input's label: on the web also its element id. */
+  inputLabel(rr: string): Attrs;
+  /** A box that carries a label: a query's result, a screen. */
+  Box: ComponentType<{ attrs?: Attrs; children?: ReactNode }>;
+  /** A navigation item: a link to a screen with its caption. */
+  Link: ComponentType<{ href: string; attrs: Attrs; go(): void; children?: ReactNode }>;
+  /** The automatic UI: a primitive without an implementation (RFC §22.1). */
+  Auto: ComponentType<Record<string, any>>;
+}
+
+let defaultHost: Host | undefined;
+
+/** setHost sets the host of the screens whose environment names none. */
+export function setHost(h: Host) {
+  defaultHost = h;
+}
+
+function hostOf(env: ScreenEnv): Host {
+  const h = env.host ?? defaultHost;
+  if (!h) throw new Error("no host: a runtime sets one (setHost)");
+  return h;
+}
+
 /** A screen message: an error or a notification. */
 export interface Msg {
   kind: "error" | "notification";
@@ -112,6 +146,8 @@ export interface ScreenEnv {
   after?(): string | undefined;
   say(m: Msg): void;
   href(screen: string, params: Record<string, Value>): string;
+  /** The platform's side; the runtime's default when absent. */
+  host?: Host;
 }
 
 const EnvContext = createContext<ScreenEnv | null>(null);
@@ -211,10 +247,8 @@ function resolve(env: ScreenEnv, a: Arg, s: Scope): Value {
 // ---------------------------------------------------------------------------
 // Labels
 
-function attrs(rr: string, value?: Value): Attrs {
-  const a: Attrs = { "data-rr": rr };
-  if (value !== undefined) a["data-rr-value"] = JSON.stringify(value);
-  return a;
+function attrs(env: ScreenEnv, rr: string, value?: Value): Attrs {
+  return hostOf(env).label(rr, value);
 }
 
 /** The row identifier for the item label: the first identifier field. */
@@ -237,17 +271,19 @@ export function inputId(label: string): string {
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
   return {
-    root: place && n.place ? attrs("place:" + place) : {},
-    submit: attrs("submit:" + place),
-    open: attrs("open:" + place),
-    more: attrs("more:" + place),
-    input: (field) => {
-      const label = "input:" + place + "." + [...s.path, field].join(".");
-      return { ...attrs(label), id: inputId(label) };
-    },
-    result: (value) => attrs("result:" + place, value),
-    item: (row) => attrs("item:" + place + ":" + rowID(row, env.view, place)),
+    root: place && n.place ? attrs(env, "place:" + place) : {},
+    submit: attrs(env, "submit:" + place),
+    open: attrs(env, "open:" + place),
+    more: attrs(env, "more:" + place),
+    input: (field) => hostOf(env).inputLabel("input:" + place + "." + [...s.path, field].join(".")),
+    result: (value) => attrs(env, "result:" + place, value),
+    item: (row) => attrs(env, "item:" + place + ":" + rowID(row, env.view, place)),
   };
+}
+
+/** labelOf is the rr label of a label's attributes, whatever the host. */
+function labelOf(a: Attrs): string {
+  return a["data-rr"] ?? a.testID ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +320,7 @@ export function renderNode(env: ScreenEnv, n: Node, s: Scope): ReactNode {
 
 /** A primitive implementation: the module's own, the catalog's or the automatic UI. */
 function impl(env: ScreenEnv, name?: string): ComponentType<any> {
-  return (name && env.registry[name]) || Auto;
+  return (name && env.registry[name]) || hostOf(env).Auto;
 }
 
 /** The properties of a primitive's parts, children, parameters and events. */
@@ -407,7 +443,7 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const Impl = impl(env, n.primitive);
   const inner: Scope = { ...s, path, value };
   const rr = makeRR(env, n, s);
-  const label = rr.input(n.field ?? "")["data-rr"];
+  const label = labelOf(rr.input(n.field ?? ""));
   useEffect(() => testHook(label, (v) => form?.set(path, v)), [label, form]);
   return (
     <Impl
@@ -425,21 +461,21 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
 
 /**
  * A new identifier (new). The UI test runner puts the step's identifiers
- * (orderId: o1) into the queue window.__reasonr.ids, so that a place with
+ * (orderId: o1) into the queue globalThis.__reasonr.ids, so that a place with
  * new matches the step argument (RFC §27.3, item 1).
  */
 function newID(): string {
-  const w = window as unknown as { __reasonr?: { ids?: string[] } };
+  const w = globalThis as unknown as { __reasonr?: { ids?: string[] } };
   return w.__reasonr?.ids?.shift() ?? randomUUID();
 }
 
 /**
  * The identifier a test chose for a create command: the engine issues one,
  * and in test mode it takes the target the request names. The UI test
- * runner puts it into window.__reasonr.target before the submit.
+ * runner puts it into globalThis.__reasonr.target before the submit.
  */
 function testTarget(): string | undefined {
-  const w = window as unknown as { __reasonr?: { target?: string } };
+  const w = globalThis as unknown as { __reasonr?: { target?: string } };
   const t = w.__reasonr?.target;
   if (w.__reasonr) delete w.__reasonr.target;
   return t;
@@ -452,7 +488,7 @@ function testTarget(): string | undefined {
  * check the place, the form and the submit.
  */
 function testHook(label: string, set: (v: Value) => void): () => void {
-  const w = window as unknown as { __reasonr?: { inputs: Record<string, (v: Value) => void> } };
+  const w = globalThis as unknown as { __reasonr?: { inputs: Record<string, (v: Value) => void> } };
   w.__reasonr ??= { inputs: {} };
   w.__reasonr.inputs[label] = set;
   return () => {
@@ -553,12 +589,10 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const local: ScreenEnv = { ...env, states: { ...env.states, [String(n.id)]: { ...st, rows } } };
   const next = page ? (data as { next?: string | null } | undefined)?.next : null;
   const rr = makeRR(env, n, s);
-  if (st?.pending && data === undefined) {
-    // A required input without a value: the filters show, there is no data.
-  }
+  const Box = hostOf(env).Box;
   return (
     <EnvContext.Provider value={local}>
-      <div {...rr.result(data)}>
+      <Box attrs={rr.result(data)}>
         <Primitive
           env={local}
           n={n}
@@ -566,7 +600,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), filter, paging, sorting,
             errors: errors?.map((e): QueryError => ({ ...e, text: message(env, e, t) })) }}
         />
-      </div>
+      </Box>
     </EnvContext.Provider>
   );
 }
@@ -728,45 +762,11 @@ function EmbeddedScreen({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     return p;
   }, [env, n, s]);
   // A navigation item: a link with a caption.
+  const Link = hostOf(env).Link;
   return (
-    <a href={env.href(n.to?.screen ?? "", params)} {...attrs("link:" + (n.to?.screen ?? ""))}
-      onClick={(e) => { e.preventDefault(); env.navigate(n.to?.screen ?? "", params); }}>
+    <Link href={env.href(n.to?.screen ?? "", params)} attrs={attrs(env, "link:" + (n.to?.screen ?? ""))} go={() => env.navigate(n.to?.screen ?? "", params)}>
       {n.label}
-    </a>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// The automatic UI: a primitive without an implementation (RFC §22.1)
-
-export function Auto(props: Record<string, any>) {
-  const n = props.node as Node | undefined;
-  const label = useLabel();
-  const rr = props.rr as RR | undefined;
-  if (n?.kind === "field" && n.input) {
-    return (
-      <label {...(rr?.root ?? {})}>
-        {props.caption} <input value={props.value === undefined || props.value === null ? "" : String(props.value)} onChange={(e) => props.onChange?.(e.target.value)} />
-      </label>
-    );
-  }
-  if (n?.kind === "field") return <span {...(rr?.root ?? {})}>{label(n.fieldType, props.value)}</span>;
-  if (props.submit) {
-    return (
-      <div {...(rr?.root ?? {})}>
-        {(props.children as Item[] | undefined)?.map((it) => <div key={it.key}>{it.node}</div>)}
-        <button {...(rr?.submit ?? {})} disabled={props.busy} onClick={() => void props.submit()}>{props.caption}</button>
-      </div>
-    );
-  }
-  if (props.href) return <a href={props.href} {...(rr?.root ?? {})} onClick={(e) => { e.preventDefault(); props.go(); }}>{props.caption}</a>;
-  return (
-    <div {...(rr?.root ?? {})}>
-      {props.data !== undefined && <pre>{JSON.stringify(props.data, null, 2)}</pre>}
-      {Object.entries(props)
-        .filter(([, v]) => Array.isArray(v) && v.length > 0 && (v[0] as Item).node !== undefined)
-        .map(([k, v]) => <div key={k}>{(v as Item[]).map((it) => <div key={it.key}>{it.node}</div>)}</div>)}
-    </div>
+    </Link>
   );
 }
 
@@ -774,9 +774,10 @@ export function Auto(props: Record<string, any>) {
 
 export function ScreenView({ env }: { env: ScreenEnv }) {
   const s = rootScope();
+  const Box = hostOf(env).Box;
   return (
     <EnvContext.Provider value={env}>
-      <div {...attrs("screen:" + env.manifest.app + "." + env.view.screen)}>{renderNodes(env, env.view.nodes, s)}</div>
+      <Box attrs={attrs(env, "screen:" + env.manifest.app + "." + env.view.screen)}>{renderNodes(env, env.view.nodes, s)}</Box>
     </EnvContext.Provider>
   );
 }

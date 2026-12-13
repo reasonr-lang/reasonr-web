@@ -1,0 +1,22 @@
+{
+  "name": "@tycheg/reasonr-core",
+  "version": "0.7.4",
+  "description": "The ReasonR runtime's core without a platform: the app API, screen descriptions, bindings, forms, texts, receipts; the web and mobile runtimes are shells over it",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tycheg/reasonr-web.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "main": "src/index.ts",
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
