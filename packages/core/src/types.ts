@@ -198,6 +198,8 @@ export interface Login {
   session?: boolean;
   /** The demo tenants: the test sign-in works in them on a production server. */
   demo?: string[];
+  /** The apps' assistant answers at POST /assistant (compiler plan 0045, T4). */
+  assistant?: boolean;
 }
 
 /** A page of a query result. */

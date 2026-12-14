@@ -1,6 +1,7 @@
 // The app shell: login, the manifest, the routes /ui/{App}/{Screen}?parameters,
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { AssistantChat } from "./assistant";
 import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
@@ -278,6 +279,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         onLogout={logout}
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
+      {login?.assistant && <AssistantChat api={api} />}
     </LangContext.Provider>
   );
 }

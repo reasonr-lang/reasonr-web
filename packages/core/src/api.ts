@@ -133,6 +133,19 @@ export class Api {
     }
   }
 
+  /**
+   * assistant asks the apps' assistant (compiler plan 0045, T4): the
+   * conversation, or a proposed command to confirm or to cancel.
+   */
+  async assistant(body: AssistantRequest): Promise<AssistantReply> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    this.auth(headers);
+    const resp = await fetch(`${this.base}/assistant`, { method: "POST", headers, body: JSON.stringify(body) });
+    const text = await resp.text();
+    if (!resp.ok) throw new ApiError(resp.status, text);
+    return JSON.parse(text) as AssistantReply;
+  }
+
   /** receipts sends a batch of UI receipts (F16); a lost batch costs a metric only. */
   receipts(app: string, batch: unknown[]): void {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -215,4 +228,33 @@ function base64url(s: string): string {
   let bin = "";
   bytes.forEach((b) => (bin += String.fromCharCode(b)));
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** A message of the conversation with the assistant. */
+export interface AssistantMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** What the assistant is asked: the conversation, or a proposal's answer. */
+export interface AssistantRequest {
+  messages?: AssistantMessage[];
+  confirm?: string;
+  cancel?: string;
+}
+
+/** A command the assistant proposes: it runs once the user confirms it. */
+export interface AssistantProposal {
+  id: string;
+  tool: string;
+  title: string;
+  args: Record<string, unknown>;
+}
+
+/** The assistant's answer: its text, the instructions it links, a proposal. */
+export interface AssistantReply {
+  reply: string;
+  links?: { title: string; url: string }[];
+  proposal?: AssistantProposal;
+  done?: unknown;
 }
