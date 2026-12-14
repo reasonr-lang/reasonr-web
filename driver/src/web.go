@@ -60,7 +60,8 @@ func (b *browser) open(_ context.Context, s places.Session) (places.Page, error)
 	}
 	session, _ := json.Marshal(s)
 	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
-		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");")}); err != nil {
+		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");"+
+			"window.__reasonr = { inputs: {}, driven: true };")}); err != nil {
 		bctx.Close()
 		return nil, err
 	}
