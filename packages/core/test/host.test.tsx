@@ -41,3 +41,20 @@ describe("the core without a platform", () => {
     expect(html).not.toContain("data-rr");
   });
 });
+
+describe("the core on a phone", () => {
+  it("detects the language without navigator.language and makes identifiers without Web Crypto", async () => {
+    const { detectLang, randomUUID } = await import("@tycheg/reasonr-core");
+    const nav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+    Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
+    try {
+      expect(["en", "de"]).toContain(detectLang());
+      expect(randomUUID()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally {
+      if (nav) Object.defineProperty(globalThis, "navigator", nav);
+      if (crypto) Object.defineProperty(globalThis, "crypto", crypto);
+    }
+  });
+});

@@ -113,7 +113,11 @@ const texts: Record<Lang, Record<string, string>> = {
   },
 };
 
-/** detectLang is the saved choice, then the browser's language, then English. */
+/**
+ * detectLang is the saved choice, then the browser's language (on a phone
+ * React Native has a navigator without one: the locale of Intl), then
+ * English.
+ */
 export function detectLang(): Lang {
   try {
     const saved = globalThis.localStorage?.getItem(storeKey);
@@ -121,7 +125,8 @@ export function detectLang(): Lang {
   } catch {
     // storage is unavailable
   }
-  const nav = typeof navigator !== "undefined" ? navigator.language.slice(0, 2).toLowerCase() : "en";
+  const locale = (typeof navigator !== "undefined" && navigator.language) || Intl.DateTimeFormat().resolvedOptions().locale || "en";
+  const nav = locale.slice(0, 2).toLowerCase();
   return (languages as readonly string[]).includes(nav) ? (nav as Lang) : "en";
 }
 
