@@ -104,6 +104,18 @@ func lessonsOnly() func(context.Context, []kind.TestEntry) (int, error) {
 	}
 }
 
+// whoOf is who takes a lesson, as its page names them: a role, or an
+// actor without its id (Drivers.Driver 84a2… → Driver).
+func whoOf(who string) string {
+	if i := strings.IndexByte(who, ' '); i > 0 && strings.Contains(who[:i], ".") {
+		who = who[:i]
+	}
+	if i := strings.LastIndexByte(who, '.'); i >= 0 {
+		who = who[i+1:]
+	}
+	return who
+}
+
 // sameFile reports whether two paths name one model file: the model's
 // own paths are from its module or from its sources.
 func sameFile(a, b string) bool {
@@ -127,7 +139,7 @@ func (r *recorder) done(ctx context.Context, page places.Page, place, who string
 	}
 	l := r.lessons[lesson]
 	if l == nil {
-		l = &lessonRec{title: lesson, who: who}
+		l = &lessonRec{title: lesson, who: whoOf(who)}
 		r.lessons[lesson] = l
 		r.order = append(r.order, lesson)
 	}
