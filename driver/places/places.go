@@ -204,6 +204,32 @@ func (d *Driver) picked(s *step) bool {
 	return false
 }
 
+// searchedIn reports whether an input of the app's screens runs the query
+// typ.method as its primitive's parameter (a picker's search).
+func (d *Driver) searchedIn(a *reasonr.UIApp, typ, method string) bool {
+	found := false
+	var walk func(ns []reasonr.UINode)
+	walk = func(ns []reasonr.UINode) {
+		for i := range ns {
+			n := &ns[i]
+			if n.Kind == "field" && n.Input {
+				for _, pv := range n.Params {
+					if q := pv.Query; q != nil && q.Type == typ && q.Method == method {
+						found = true
+					}
+				}
+			}
+			walk(n.Children)
+		}
+	}
+	for _, name := range a.Screens {
+		if sc := d.r.UI.Screen(name); sc != nil {
+			walk(sc.Nodes)
+		}
+	}
+	return found
+}
+
 // shown reports whether a place of any app, whoever enters it, runs the
 // step's method.
 func (d *Driver) shown(s *step) bool {

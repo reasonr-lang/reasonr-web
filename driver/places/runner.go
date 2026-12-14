@@ -169,14 +169,26 @@ func (d *Driver) system(c reasonr.Caller) bool {
 	return false
 }
 
-// elsewhere reports whether the caller enters no app of the runner's
-// platform: on a phone, a dispatcher of a web app acts through the API.
-func (d *Driver) elsewhere(c reasonr.Caller) bool {
+// elsewhere reports whether the step is not the phone's: on a phone, the
+// caller's apps for phones have no place of the method (a dispatcher of a
+// web app, a rider's account in the Business app on the web), so the step
+// goes through the API, and the web driver goes through its place.
+func (d *Driver) elsewhere(c reasonr.Caller, ti *reasonr.TypeInfo, method int, command bool) bool {
 	if d.r.Platform != "mobile" {
 		return false
 	}
+	mi := &ti.Methods[method]
 	for i := range d.r.UI.Apps {
-		if a := &d.r.UI.Apps[i]; d.r.on(a) && d.enters(a, c) {
+		a := &d.r.UI.Apps[i]
+		if !d.r.on(a) || !d.enters(a, c) {
+			continue
+		}
+		for _, p := range a.Places {
+			if p.Type == ti.Name && p.Method == mi.Name && p.Command == command {
+				return false
+			}
+		}
+		if !command && d.searchedIn(a, ti.Name, mi.Name) {
 			return false
 		}
 	}
@@ -185,7 +197,7 @@ func (d *Driver) elsewhere(c reasonr.Caller) bool {
 
 func (d *Driver) Command(ctx context.Context, call reasonr.CommandCall) (*reasonr.Step, error) {
 	ti := d.r.Schema.Type(call.Entity)
-	if d.section == reasonr.Given || ti.Kind == reasonr.TypeExternal || d.system(call.Caller) || d.elsewhere(call.Caller) {
+	if d.section == reasonr.Given || ti.Kind == reasonr.TypeExternal || d.system(call.Caller) || d.elsewhere(call.Caller, ti, int(call.Command), true) {
 		return d.h.Command(ctx, call)
 	}
 	return d.ui(ctx, ti, &ti.Methods[call.Command], true, call.Caller, call.Arena, call.ID, call.Args)
@@ -206,7 +218,7 @@ func (d *Driver) Hold(ctx context.Context, call reasonr.CommandCall) (reasonr.He
 
 func (d *Driver) Query(ctx context.Context, call reasonr.QueryCall) (*reasonr.Step, error) {
 	ti := d.r.Schema.Type(call.Type)
-	if d.section == reasonr.Given || d.system(call.Caller) || d.elsewhere(call.Caller) {
+	if d.section == reasonr.Given || d.system(call.Caller) || d.elsewhere(call.Caller, ti, int(call.Query), false) {
 		return d.h.Query(ctx, call)
 	}
 	return d.ui(ctx, ti, &ti.Methods[call.Query], false, call.Caller, call.Arena, reasonr.None, call.Args)
