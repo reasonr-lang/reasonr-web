@@ -75,7 +75,11 @@ func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string,
 	}
 	r.Start()
 	// The places no step went through: reasonrd test --coverage ui reports them.
-	return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}, nil
+	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}
+	if e.rec != nil {
+		runs.Pick = lessonsOnly()
+	}
+	return runs, nil
 }
 
 func (e *Engine) Close() {

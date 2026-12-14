@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	reasonr "github.com/tycheg/reasonr-compiler"
+	"github.com/tycheg/reasonr-engine/kind"
 
 	"github.com/tycheg/reasonr-web/driver/places"
 )
@@ -86,6 +87,21 @@ func (r *recorder) hint(at reasonr.StepAt) (string, string) {
 		return s.Lesson, s.Hints[at.Line]
 	}
 	return "", ""
+}
+
+// lessonsOnly picks the lessons one after another: recording runs them
+// only.
+func lessonsOnly() func(context.Context, []kind.TestEntry) (int, error) {
+	next := 0
+	return func(_ context.Context, tests []kind.TestEntry) (int, error) {
+		for ; next < len(tests); next++ {
+			if tests[next].Lesson != "" {
+				next++
+				return next - 1, nil
+			}
+		}
+		return -1, nil
+	}
 }
 
 // sameFile reports whether two paths name one model file: the model's
