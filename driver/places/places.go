@@ -740,6 +740,9 @@ func (d *Driver) query(page Page, s *step, c cand, path string) (*reasonr.Step, 
 		return nil, "", fmt.Errorf("result: %w", err)
 	}
 	if v, err := page.Value(At("result:" + c.place.Name)); err != nil || v == "" {
+		if err != nil {
+			return nil, "", fmt.Errorf("result %s is not shown in the UI: %w", c.place.Name, err)
+		}
 		return nil, "", fmt.Errorf("result %s is not shown in the UI", c.place.Name)
 	}
 	return st, "", nil
