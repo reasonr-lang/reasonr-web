@@ -200,7 +200,8 @@ func (d *Driver) Command(ctx context.Context, call reasonr.CommandCall) (*reason
 	if d.section == reasonr.Given || ti.Kind == reasonr.TypeExternal || d.system(call.Caller) || d.elsewhere(call.Caller, ti, int(call.Command), true) {
 		return d.h.Command(ctx, call)
 	}
-	return d.ui(ctx, ti, &ti.Methods[call.Command], true, call.Caller, call.Arena, call.ID, call.Args)
+	return d.ui(ctx, ti, &ti.Methods[call.Command], true, call.Caller, call.Arena, call.ID, call.Args,
+		func() (*reasonr.Step, error) { return d.h.Command(ctx, call) })
 }
 
 // Hold stops the when command after its prepare (reasonr.HoldDriver, RFC
@@ -221,13 +222,15 @@ func (d *Driver) Query(ctx context.Context, call reasonr.QueryCall) (*reasonr.St
 	if d.section == reasonr.Given || d.system(call.Caller) || d.elsewhere(call.Caller, ti, int(call.Query), false) {
 		return d.h.Query(ctx, call)
 	}
-	return d.ui(ctx, ti, &ti.Methods[call.Query], false, call.Caller, call.Arena, reasonr.None, call.Args)
+	return d.ui(ctx, ti, &ti.Methods[call.Query], false, call.Caller, call.Arena, reasonr.None, call.Args,
+		func() (*reasonr.Step, error) { return d.h.Query(ctx, call) })
 }
 
 // ui runs a step through an applicable place: the i-th in the i-th run, and
-// if it is hidden in the current state — the next ones.
+// if it is hidden in the current state — the next ones. api runs it through
+// the API.
 func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.MethodInfo, command bool,
-	caller reasonr.Caller, a *reasonr.Arena, id reasonr.Value, args reasonr.Record) (*reasonr.Step, error) {
+	caller reasonr.Caller, a *reasonr.Arena, id reasonr.Value, args reasonr.Record, api func() (*reasonr.Step, error)) (*reasonr.Step, error) {
 	s, err := d.newStep(a, ti, mi, caller, id, args)
 	if err != nil {
 		return nil, err
@@ -264,7 +267,30 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 	if !command && !slices.ContainsFunc(cands, func(c cand) bool { return c.search == nil }) {
 		return viaAPI()
 	}
+	// No place of the phone fits the step (the rider's trip on the screen,
+	// a work ride to withdraw): the caller does it on the web, where the
+	// web driver goes through its place.
+	if d.r.Platform == "mobile" && d.onWeb(caller, ti.Name, mi.Name, command) {
+		return api()
+	}
 	return d.unavailable(strings.Join(hidden, "; ")), nil
+}
+
+// onWeb reports whether an app not for phones the caller enters has a
+// place of the method.
+func (d *Driver) onWeb(c reasonr.Caller, typ, method string, command bool) bool {
+	for i := range d.r.UI.Apps {
+		a := &d.r.UI.Apps[i]
+		if slices.Contains(a.Platforms, "mobile") || !d.enters(a, c) {
+			continue
+		}
+		for _, p := range a.Places {
+			if p.Type == typ && p.Method == method && p.Command == command {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (d *Driver) unavailable(why string) *reasonr.Step {
