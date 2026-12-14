@@ -749,6 +749,16 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   // The form's values and setting one: a form laid out in steps (a ride
   // request on a map) shows what is chosen and fills a field from the map.
   const setValue = (field: string, v: Value) => form.set([field], v);
+  // An input argument no field of the form shows (a position the phone
+  // reports) has its test hook here, as a field's has in its input.
+  const rr = makeRR(env, n, s);
+  const hidden = (n.bind?.args ?? []).filter((a) => a.input && !(n.children ?? []).some((c) => c.kind === "field" && c.field === a.name)).map((a) => a.name);
+  const hiddenKey = hidden.join(",");
+  useEffect(() => {
+    const off = hidden.map((name) => testHook(labelOf(rr.input(name)), (v) => form.set([name], v)));
+    return () => off.forEach((f) => f());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hiddenKey, n.place, form]);
   return <Primitive env={env} n={n} s={inner} extra={{ submit, busy, errors, errorNames, values: form.values, setValue }} />;
 }
 
