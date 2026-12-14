@@ -1,6 +1,6 @@
 {
   "name": "@tycheg/reasonr-vite",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "ReasonR engine UI tools: the reasonr-ui command (dev, test, build, types, typecheck), a Vite plugin with custom primitive implementations, the primitives page",
   "license": "Apache-2.0",
   "engines": {
@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@testing-library/react": "^16.3.3",
-    "@tycheg/reasonr-auth-web": "0.7.5",
+    "@tycheg/reasonr-auth-web": "0.7.6",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
