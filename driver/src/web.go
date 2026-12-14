@@ -1,60 +1,21 @@
 // Package web is the acceptance test driver through a browser (reasonrd
 // test --driver web; RFC §27.3; RFC §22). A separate module: the core does
-// not depend on Playwright.
-//
-// given, time offset, the commands of external systems and fakes go
-// through the server's test API (port.TestAPI, the same ephemeral tenant). A command in when goes through a UI place: signing in as the
-// caller, a screen with parameters from the step's arguments, a list row,
-// a form dialog, inputs, submit; the step's errors and notifications are
-// taken from the place's API response and compared with the shown ones. A
-// query in then goes through the query's place: the value of the result:…
-// label.
-//
-// One command can be called from several places (RFC §22.10): the test
-// runs k times, k being the largest number of applicable places of one
-// step; in the i-th run a step takes the i-th place (cyclically).
+// not depend on Playwright. The steps' places are the places package's;
+// this package is its page in Chromium.
 package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
-	"sort"
-	"strings"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/mxschmitt/playwright-go"
 
-	reasonr "github.com/tycheg/reasonr-compiler"
-	"github.com/tycheg/reasonr-engine/kind"
+	"github.com/tycheg/reasonr-web/driver/places"
 )
-
-// Runner is a browser and the places of one model on a reasonrd --test server.
-type Runner struct {
-	URL    string // the server address
-	API    kind.TestAPIFactory
-	Model  string          // base or the name of a tenant extension
-	Schema *reasonr.Schema // the model schema (as on the server)
-	UI     *reasonr.UI     // the model's interface program
-	// Place: run the steps only through this place (--place).
-	Place string
-	// Navigate: go to a screen from the menu (--navigate path), not by address.
-	Navigate bool
-	// Artifacts is the directory of failure screenshots; "" — no screenshots.
-	Artifacts string
-	Timeout   time.Duration // waiting for an element; 0 — 10 s
-	Headed    bool
-
-	pw      *playwright.Playwright
-	browser playwright.Browser
-	mu      sync.Mutex
-	used    map[string]bool
-	systems map[string]bool // the roles of the model's external systems
-	shots   int
-}
 
 // Install installs the Playwright driver and Chromium; deps — the browser's
 // system libraries too (Linux, root rights needed).
@@ -62,220 +23,220 @@ func Install(deps bool) error {
 	return playwright.Install(&playwright.RunOptions{Browsers: []string{"chromium"}, WithDeps: deps})
 }
 
-// Start starts the browser.
-func (r *Runner) Start() error {
-	if r.Timeout == 0 {
-		r.Timeout = 10 * time.Second
-	}
-	r.used = map[string]bool{}
-	r.systems = map[string]bool{}
-	for i := range r.Schema.Types {
-		if t := &r.Schema.Types[i]; t.Kind == reasonr.TypeExternal && t.Role != "" {
-			r.systems[t.Role] = true
-		}
-	}
-	return r.launch()
+// browser is a Chromium the pages of a runner open in.
+type browser struct {
+	url     string
+	timeout time.Duration
+	pw      *playwright.Playwright
+	b       playwright.Browser
 }
 
-func (r *Runner) launch() error {
-	var err error
-	if r.pw, err = playwright.Run(&playwright.RunOptions{Verbose: false}); err != nil {
-		return fmt.Errorf("playwright: %w (reasonrd web install)", err)
-	}
-	r.browser, err = r.pw.Chromium.Launch(playwright.BrowserTypeLaunchOptions{Headless: playwright.Bool(!r.Headed)})
+func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
+	pw, err := playwright.Run(&playwright.RunOptions{Verbose: false})
 	if err != nil {
-		_ = r.pw.Stop()
-		return fmt.Errorf("chromium: %w (reasonrd web install)", err)
+		return nil, fmt.Errorf("playwright: %w (reasonrd web install)", err)
 	}
-	return nil
-}
-
-// Close closes the browser.
-func (r *Runner) Close() {
-	if r.browser != nil {
-		_ = r.browser.Close()
-	}
-	if r.pw != nil {
-		_ = r.pw.Stop()
-	}
-}
-
-// NewRunDriver is the driver of the run run (port.TestRuns.New).
-func (r *Runner) NewRunDriver(ctx context.Context, run int) (reasonr.Driver, func(), error) {
-	h, err := r.API(ctx)
+	b, err := pw.Chromium.Launch(playwright.BrowserTypeLaunchOptions{Headless: playwright.Bool(!headed)})
 	if err != nil {
-		return nil, nil, err
+		_ = pw.Stop()
+		return nil, fmt.Errorf("chromium: %w (reasonrd web install)", err)
 	}
-	d := &Driver{r: r, h: h, run: run}
-	return d, func() { _ = h.Close(context.WithoutCancel(ctx)) }, nil
+	return &browser{url: url, timeout: timeout, pw: pw, b: b}, nil
 }
 
-// Runs is the number of runs of a test: the largest number of places of a
-// step in the first run (port.TestRuns.Runs).
-func (r *Runner) Runs(d reasonr.Driver) int { return max(1, d.(*Driver).places) }
-
-// Uncovered gives the app places no step went through (--coverage ui);
-// the apps of a module the model requires are left out, its own tests
-// cover them.
-func (r *Runner) Uncovered() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var out []string
-	for _, a := range r.UI.Apps {
-		if a.Module != "" {
-			continue
-		}
-		for _, p := range a.Places {
-			if !r.used[p.Name] {
-				out = append(out, p.Name)
-			}
-		}
-	}
-	sort.Strings(out)
-	return out
+func (b *browser) close() {
+	_ = b.b.Close()
+	_ = b.pw.Stop()
 }
 
-func (r *Runner) use(place string) {
-	r.mu.Lock()
-	r.used[place] = true
-	r.mu.Unlock()
-}
-
-// Driver is the driver of one test run.
-type Driver struct {
-	r       *Runner
-	h       kind.TestAPI
-	run     int
-	section reasonr.Section
-	places  int // the largest number of applicable places of a step
-}
-
-var (
-	_ reasonr.Driver        = (*Driver)(nil)
-	_ reasonr.SectionDriver = (*Driver)(nil)
-	_ reasonr.FeatureDriver = (*Driver)(nil)
-)
-
-// EnableFeature switches a test feature flag on through the test API (reasonr.FeatureDriver).
-func (d *Driver) EnableFeature(ctx context.Context, name string) error {
-	return d.h.EnableFeature(ctx, name)
-}
-
-// Section is the section of the next step (reasonr.SectionDriver).
-func (d *Driver) Section(s reasonr.Section) { d.section = s }
-
-// Now is the scenario clock of the API driver beneath (reasonr.ClockDriver).
-func (d *Driver) Now() time.Time { return d.h.Now() }
-
-func (d *Driver) Advance(ctx context.Context, dur time.Duration) (*reasonr.Step, error) {
-	return d.h.Advance(ctx, dur)
-}
-
-func (d *Driver) NewID(ctx context.Context, a *reasonr.Arena, t reasonr.TypeRef) (reasonr.Value, error) {
-	return d.h.NewID(ctx, a, t)
-}
-
-// system reports whether the caller is an external system: its answers go through the test API.
-func (d *Driver) system(c reasonr.Caller) bool {
-	if c.Subject.Kind != reasonr.KindNone {
-		return false
-	}
-	for _, role := range c.Roles {
-		if d.r.systems[role] {
-			return true
-		}
-	}
-	return false
-}
-
-func (d *Driver) Command(ctx context.Context, call reasonr.CommandCall) (*reasonr.Step, error) {
-	ti := d.r.Schema.Type(call.Entity)
-	if d.section == reasonr.Given || ti.Kind == reasonr.TypeExternal || d.system(call.Caller) {
-		return d.h.Command(ctx, call)
-	}
-	return d.ui(ctx, ti, &ti.Methods[call.Command], true, call.Caller, call.Arena, call.ID, call.Args)
-}
-
-// Hold stops the when command after its prepare (reasonr.HoldDriver, RFC
-// §27.1, meanwhile): it goes through the API, as a given step — the race
-// is between the server's checks and its unit of work, which no page
-// changes; meanwhile's steps run as given steps, the then checks through
-// the UI.
-func (d *Driver) Hold(ctx context.Context, call reasonr.CommandCall) (reasonr.Held, error) {
-	hd, ok := d.h.(reasonr.HoldDriver)
-	if !ok {
-		return nil, fmt.Errorf("the test API cannot stop a command after its prepare")
-	}
-	return hd.Hold(ctx, call)
-}
-
-func (d *Driver) Query(ctx context.Context, call reasonr.QueryCall) (*reasonr.Step, error) {
-	ti := d.r.Schema.Type(call.Type)
-	if d.section == reasonr.Given || d.system(call.Caller) {
-		return d.h.Query(ctx, call)
-	}
-	return d.ui(ctx, ti, &ti.Methods[call.Query], false, call.Caller, call.Arena, reasonr.None, call.Args)
-}
-
-// ui runs a step through an applicable place: the i-th in the i-th run, and
-// if it is hidden in the current state — the next ones.
-func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.MethodInfo, command bool,
-	caller reasonr.Caller, a *reasonr.Arena, id reasonr.Value, args reasonr.Record) (*reasonr.Step, error) {
-	s, err := d.newStep(a, ti, mi, caller, id, args)
+// open is a new browser context signed in as s, and its page.
+func (b *browser) open(_ context.Context, s places.Session) (places.Page, error) {
+	// Reduced motion: dialogs open without an animation, so a click lands
+	// on the button and not where it was in the first frame.
+	bctx, err := b.b.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(b.url),
+		ReducedMotion: playwright.ReducedMotionReduce})
 	if err != nil {
 		return nil, err
 	}
-	cands := d.candidates(s, command)
-	// A picker's search is the data of an input, not a screen: when no
-	// place of the caller reaches it (an input on a record's screen the
-	// step does not name, a desk the caller does not see), the step runs
-	// through the API, as a given step does; so does a query no app shows
-	// to anyone (the API's alone).
-	viaAPI := func() (*reasonr.Step, error) {
-		return d.h.Query(ctx, reasonr.QueryCall{Type: ti.Ref, Query: mi.Ref, Args: args, Arena: a, Caller: caller})
+	session, _ := json.Marshal(s)
+	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
+		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");")}); err != nil {
+		bctx.Close()
+		return nil, err
 	}
-	if len(cands) == 0 {
-		if !command && (d.picked(s) || !d.shown(s)) {
-			return viaAPI()
-		}
-		return d.unavailable(fmt.Sprintf("no place %s.%s for %s", ti.Name, mi.Name, s.who)), nil
+	page, err := bctx.NewPage()
+	if err != nil {
+		bctx.Close()
+		return nil, err
 	}
-	d.places = max(d.places, len(cands))
-	var hidden []string
-	for i := range cands {
-		c := cands[(d.run+i)%len(cands)]
-		st, why, err := d.at(ctx, s, c, i == len(cands)-1)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", c.place.Name, err)
-		}
-		if why == "" {
-			d.r.use(c.place.Name)
-			return st, nil
-		}
-		hidden = append(hidden, c.place.Name+": "+why)
-	}
-	if !command && !slices.ContainsFunc(cands, func(c cand) bool { return c.search == nil }) {
-		return viaAPI()
-	}
-	return d.unavailable(strings.Join(hidden, "; ")), nil
+	page.SetDefaultTimeout(float64(b.timeout.Milliseconds()))
+	p := &page_{ctx: bctx, page: page}
+	page.On("pageerror", func(e error) {
+		p.mu.Lock()
+		p.thrown = append(p.thrown, e.Error())
+		p.mu.Unlock()
+	})
+	return p, nil
 }
 
-func (d *Driver) unavailable(why string) *reasonr.Step {
-	st := d.h.NewStep()
-	st.Unavailable = why
-	return st
+// page_ is a browser page (places.Page).
+type page_ struct {
+	ctx    playwright.BrowserContext
+	page   playwright.Page
+	mu     sync.Mutex
+	thrown []string
 }
 
-// shot saves a screenshot of a failure page (--artifacts).
-func (d *Driver) shot(page playwright.Page, place string) {
-	if d.r.Artifacts == "" || page == nil {
-		return
-	}
-	d.r.mu.Lock()
-	d.r.shots++
-	n := d.r.shots
-	d.r.mu.Unlock()
-	name := strings.NewReplacer(":", "_", ".", "_", "/", "_").Replace(place)
-	_ = os.MkdirAll(d.r.Artifacts, 0o755)
-	_, _ = page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(filepath.Join(d.r.Artifacts, fmt.Sprintf("%03d-%s.png", n, name)))})
+var _ places.Page = (*page_)(nil)
+
+func sel(label string) string {
+	b, _ := json.Marshal(label)
+	return "[data-rr=" + string(b) + "]"
 }
+
+// all is every element of l.
+func (p *page_) all(l places.Loc) playwright.Locator {
+	if l.Within == nil {
+		return p.page.Locator(sel(l.Label))
+	}
+	return p.loc(*l.Within).Locator(sel(l.Label))
+}
+
+// loc is the element of l: the first, or the last.
+func (p *page_) loc(l places.Loc) playwright.Locator {
+	if l.Last {
+		return p.all(l).Last()
+	}
+	return p.all(l).First()
+}
+
+func (p *page_) Goto(path string) error {
+	_, err := p.page.Goto(path)
+	return err
+}
+
+type response struct{ r playwright.Response }
+
+func (r response) Status() int           { return r.r.Status() }
+func (r response) Body() ([]byte, error) { return r.r.Body() }
+
+func (p *page_) Expect(match func(method, url string) bool, act func() error) (places.Response, error) {
+	r, err := p.page.ExpectResponse(func(r playwright.Response) bool {
+		return match(r.Request().Method(), r.URL())
+	}, act)
+	if err != nil {
+		return nil, err
+	}
+	return response{r}, nil
+}
+
+func (p *page_) WaitFor(timeout time.Duration, attached bool, locs ...places.Loc) (int, error) {
+	var any_ playwright.Locator
+	for i, l := range locs {
+		if i == 0 {
+			any_ = p.all(l)
+		} else {
+			any_ = any_.Or(p.all(l))
+		}
+	}
+	opt := playwright.LocatorWaitForOptions{}
+	if attached {
+		opt.State = playwright.WaitForSelectorStateAttached
+	}
+	if timeout > 0 {
+		opt.Timeout = playwright.Float(float64(timeout.Milliseconds()))
+	}
+	if err := any_.First().WaitFor(opt); err != nil {
+		return -1, err
+	}
+	for i, l := range locs {
+		if p.Count(l) > 0 {
+			return i, nil
+		}
+	}
+	return len(locs) - 1, nil
+}
+
+func (p *page_) Count(l places.Loc) int {
+	n, _ := p.all(l).Count()
+	return n
+}
+
+func (p *page_) Visible(l places.Loc) bool {
+	v, _ := p.loc(l).IsVisible()
+	return v
+}
+
+func (p *page_) Click(l places.Loc) error { return p.loc(l).Click() }
+
+func (p *page_) Type(l places.Loc, text string) error {
+	return p.loc(l).Locator("input").First().Fill(text)
+}
+
+func (p *page_) Value(l places.Loc) (string, error) {
+	return p.loc(l).GetAttribute("data-rr-value")
+}
+
+func (p *page_) Labels(prefix string) ([]string, error) {
+	v, err := p.page.Evaluate(`(p) => [...document.querySelectorAll('[data-rr^="' + p + '"]')].map((e) => e.getAttribute("data-rr"))`, prefix)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	if list, ok := v.([]any); ok {
+		for _, x := range list {
+			out = append(out, fmt.Sprint(x))
+		}
+	}
+	return out, nil
+}
+
+func (p *page_) SetIDs(ids []string) error {
+	_, err := p.page.Evaluate(`ids => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.ids = ids; }`, ids)
+	return err
+}
+
+func (p *page_) SetTarget(target any) error {
+	_, err := p.page.Evaluate(`t => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.target = t; }`, target)
+	return err
+}
+
+func (p *page_) HasInput(label string) (bool, error) {
+	v, err := p.page.Evaluate(`l => !!(window.__reasonr && window.__reasonr.inputs[l])`, label)
+	return v == true, err
+}
+
+func (p *page_) SetInput(label string, v any) error {
+	_, err := p.page.Evaluate(`([l, v]) => window.__reasonr.inputs[l](v)`, []any{label, v})
+	return err
+}
+
+func (p *page_) Receipts() ([]string, bool, error) {
+	v, err := p.page.Evaluate(`() => Array.isArray(window.__reasonr && window.__reasonr.receipts)
+		? window.__reasonr.receipts.map(r => r.kind + ":" + r.name) : null`)
+	if err != nil {
+		return nil, false, err
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, false, nil
+	}
+	out := []string{}
+	for _, x := range list {
+		out = append(out, fmt.Sprint(x))
+	}
+	return out, true, nil
+}
+
+func (p *page_) Thrown() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.thrown...)
+}
+
+func (p *page_) Screenshot(file string) error {
+	_, err := p.page.Screenshot(playwright.PageScreenshotOptions{Path: playwright.String(file)})
+	return err
+}
+
+func (p *page_) Close() { _ = p.ctx.Close() }

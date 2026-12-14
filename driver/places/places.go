@@ -1,4 +1,4 @@
-package web
+package places
 
 import (
 	"context"
@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 
-	"github.com/mxschmitt/playwright-go"
 	reasonr "github.com/tycheg/reasonr-compiler"
 )
 
@@ -85,11 +85,16 @@ type search struct {
 
 // candidates are the applicable places of a step (RFC §27.3, item 1): the
 // caller has the app, and the place's fixed values match the step's
-// arguments. Visibility is checked on the screen. Web apps come first;
-// mobile ones go through the same web runtime. With --place a step has
-// only that place.
+// arguments. Visibility is checked on the screen. On the web, web apps
+// come first and mobile ones go through the same web runtime; on a phone,
+// only the apps for phones. With --place a step has only that place.
 func (d *Driver) candidates(s *step, command bool) []cand {
-	apps := append([]reasonr.UIApp(nil), d.r.UI.Apps...)
+	var apps []reasonr.UIApp
+	for i := range d.r.UI.Apps {
+		if d.r.on(&d.r.UI.Apps[i]) {
+			apps = append(apps, d.r.UI.Apps[i])
+		}
+	}
 	sort.SliceStable(apps, func(i, j int) bool { return web(&apps[i]) && !web(&apps[j]) })
 	var out []cand
 	for i := range apps {
@@ -317,11 +322,6 @@ func (s *step) value(n *reasonr.UINode, a reasonr.UIArg) json.RawMessage {
 	return s.args[a.Name]
 }
 
-func sel(label string) string {
-	b, _ := json.Marshal(label)
-	return "[data-rr=" + string(b) + "]"
-}
-
 // at runs a step in the place c; why != "" — the place is not applicable
 // (hidden, no row, the screen parameters cannot be filled). last is the
 // step's last place: if it is not applicable either, a screenshot is saved.
@@ -337,33 +337,11 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 			}
 		}
 	}
-	// Reduced motion: dialogs open without an animation, so a click lands
-	// on the button and not where it was in the first frame.
-	bctx, err := d.r.browser.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(d.r.URL),
-		ReducedMotion: playwright.ReducedMotionReduce})
+	page, err := d.r.Open(ctx, Session{Authorization: s.auth, Me: s.me, Label: s.who})
 	if err != nil {
 		return nil, "", err
 	}
-	defer bctx.Close()
-	session, _ := json.Marshal(map[string]string{"authorization": s.auth, "me": s.me, "label": s.who})
-	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
-		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");")}); err != nil {
-		return nil, "", err
-	}
-	page, err := bctx.NewPage()
-	if err != nil {
-		return nil, "", err
-	}
-	page.SetDefaultTimeout(float64(d.r.Timeout.Milliseconds()))
-	// An exception the page did not catch fails the step: the user would see
-	// a broken screen, whatever the command answered.
-	var mu sync.Mutex
-	var thrown []string
-	page.On("pageerror", func(e error) {
-		mu.Lock()
-		thrown = append(thrown, e.Error())
-		mu.Unlock()
-	})
+	defer page.Close()
 	path := "/ui/" + url.PathEscape(c.app.Name) + "/" + url.PathEscape(c.screen.Name) + "?" + q.Encode()
 	var st *reasonr.Step
 	var why string
@@ -375,11 +353,11 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	default:
 		st, why, err = d.query(page, s, c, path)
 	}
-	mu.Lock()
-	if err == nil && len(thrown) > 0 {
+	// An exception the app did not catch fails the step: the user would
+	// see a broken screen, whatever the command answered.
+	if thrown := page.Thrown(); err == nil && len(thrown) > 0 {
 		err = fmt.Errorf("the page threw: %s", strings.Join(thrown, "; "))
 	}
-	mu.Unlock()
 	if err != nil || why != "" && last {
 		d.shot(page, c.place.Name)
 	}
@@ -394,13 +372,12 @@ var errNoScreen = errors.New("the app has no such screen for the caller")
 // The runtime puts the screen on the page once its data came; a screen
 // whose every node the server hid is empty, so it is waited for in the
 // page, not on screen.
-func shown(page playwright.Page, c cand) error {
-	screen := sel("screen:" + c.app.Name + "." + c.screen.Name)
-	attached := playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateAttached}
-	if err := page.Locator(screen + ", " + sel("problem")).First().WaitFor(attached); err != nil {
+func shown(page Page, c cand) error {
+	i, err := page.WaitFor(0, true, At("screen:"+c.app.Name+"."+c.screen.Name), At("problem"))
+	if err != nil {
 		return err
 	}
-	if n, _ := page.Locator(screen).Count(); n == 0 {
+	if i != 0 {
 		return errNoScreen
 	}
 	return nil
@@ -420,20 +397,20 @@ func enterable(n *reasonr.UINode, name string) bool {
 }
 
 // open opens a screen: by address or, with --navigate path, from the menu.
-func (d *Driver) open(page playwright.Page, c cand, path string) error {
+func (d *Driver) open(page Page, c cand, path string) error {
 	if d.r.Navigate && len(c.screen.Params) == 0 {
-		if _, err := page.Goto("/ui/" + url.PathEscape(c.app.Name)); err != nil {
+		if err := page.Goto("/ui/" + url.PathEscape(c.app.Name)); err != nil {
 			return err
 		}
-		link := page.Locator(sel("link:" + c.screen.Name)).First()
-		if err := link.WaitFor(playwright.LocatorWaitForOptions{Timeout: playwright.Float(3000)}); err == nil {
-			if err := link.Click(); err != nil {
+		link := At("link:" + c.screen.Name)
+		if _, err := page.WaitFor(3*time.Second, false, link); err == nil {
+			if err := page.Click(link); err != nil {
 				return err
 			}
 			return shown(page, c)
 		}
 	}
-	if _, err := page.Goto(path); err != nil {
+	if err := page.Goto(path); err != nil {
 		return err
 	}
 	return shown(page, c)
@@ -449,10 +426,10 @@ func rowNode(n *reasonr.UINode) int {
 	return 0
 }
 
-func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
-		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
+	resp, err := page.Expect(func(method, u string) bool {
+		return method == "GET" && urlPath(u) == dataPath
 	}, func() error { return d.open(page, c, path) })
 	if errors.Is(err, errNoScreen) {
 		return nil, "the place is hidden", nil
@@ -463,7 +440,7 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 	if why, err := targetShown(resp, s, c); why != "" || err != nil {
 		return nil, why, err
 	}
-	scope := page.Locator("body")
+	var scope *Loc
 	if list := rowNode(c.node); list != 0 {
 		listPlace := ""
 		for _, p := range c.app.Places {
@@ -472,38 +449,43 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 			}
 		}
 		id := unquote(s.target)
-		item := page.Locator(sel("item:" + listPlace + ":" + id))
+		item := At("item:" + listPlace + ":" + id)
 		for i := 0; ; i++ {
-			if n, _ := item.Count(); n > 0 {
+			if page.Count(item) > 0 {
 				break
 			}
-			more := page.Locator(sel("more:" + listPlace))
-			if n, _ := more.Count(); n == 0 || i > 50 {
+			more := At("more:" + listPlace)
+			if page.Count(more) == 0 || i > 50 {
 				return nil, "no row " + id, nil
 			}
 			// More adds rows, the next numbered page replaces them: either
 			// way the rows change.
-			rows := `[data-rr^="item:` + listPlace + `:"]`
-			shown := `(sel) => [...document.querySelectorAll(sel)].map((e) => e.getAttribute("data-rr")).join(" ")`
-			before, err := page.Evaluate(shown, rows)
+			rows := "item:" + listPlace + ":"
+			before, err := page.Labels(rows)
 			if err != nil {
 				return nil, "", err
 			}
-			if err := more.First().Click(); err != nil {
+			if err := page.Click(more); err != nil {
 				return nil, "", err
 			}
-			if _, err := page.WaitForFunction(`([sel, before]) => (`+shown+`)(sel) !== before`, []any{rows, before}); err != nil {
+			if !changed(page, rows, before, d.r.Timeout) {
 				return nil, "no row " + id, nil
 			}
 		}
-		scope = item.First()
+		scope = &item
+	}
+	in := func(label string) Loc {
+		if scope == nil {
+			return At(label)
+		}
+		return scope.In(label)
 	}
 	name := c.place.Name
-	if err := scope.Locator(sel("place:" + name)).First().WaitFor(playwright.LocatorWaitForOptions{Timeout: playwright.Float(3000)}); err != nil {
+	if _, err := page.WaitFor(3*time.Second, false, in("place:"+name)); err != nil {
 		return nil, "the place is hidden", nil
 	}
-	if open := scope.Locator(sel("open:" + name)); count(open) > 0 {
-		if err := open.First().Click(); err != nil {
+	if open := in("open:" + name); page.Count(open) > 0 {
+		if err := page.Click(open); err != nil {
 			return nil, "", err
 		}
 	}
@@ -518,7 +500,7 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 		}
 	}
 	if len(ids) > 0 {
-		if _, err := page.Evaluate(`ids => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.ids = ids; }`, ids); err != nil {
+		if err := page.SetIDs(ids); err != nil {
 			return nil, "", err
 		}
 	}
@@ -528,12 +510,12 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 			continue
 		}
 		label := "input:" + name + "." + a.Name
-		if _, err := page.WaitForFunction(`l => !!(window.__reasonr && window.__reasonr.inputs[l])`, label); err != nil {
+		if !d.hasInput(page, label) {
 			return nil, "no input " + a.Name, nil
 		}
 		var x any
 		_ = json.Unmarshal(v, &x)
-		if _, err := page.Evaluate(`([l, v]) => window.__reasonr.inputs[l](v)`, []any{label, x}); err != nil {
+		if err := page.SetInput(label, x); err != nil {
 			return nil, "", err
 		}
 	}
@@ -544,19 +526,17 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 		// test mode app API takes it.
 		var target any
 		_ = json.Unmarshal(s.target, &target)
-		if _, err := page.Evaluate(`t => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.target = t; }`, target); err != nil {
+		if err := page.SetTarget(target); err != nil {
 			return nil, "", err
 		}
 	}
-	submit := scope.Locator(sel("submit:" + name))
-	if count(submit) == 0 {
-		submit = page.Locator(sel("submit:" + name)).Last() // the form dialog is outside the row
-	} else {
-		submit = submit.First()
+	submit := in("submit:" + name)
+	if page.Count(submit) == 0 {
+		submit = Loc{Label: "submit:" + name, Last: true} // the form dialog is outside the row
 	}
-	resp, err = page.ExpectResponse(func(r playwright.Response) bool {
-		return r.Request().Method() == "POST" && strings.HasSuffix(urlPath(r.URL()), suffix)
-	}, func() error { return submit.Click() })
+	resp, err = page.Expect(func(method, u string) bool {
+		return method == "POST" && strings.HasSuffix(urlPath(u), suffix)
+	}, func() error { return page.Click(submit) })
 	if err != nil {
 		return nil, "", fmt.Errorf("the command response: %w", err)
 	}
@@ -593,34 +573,61 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 // (kind:name, window.__reasonr.receipts); one that does not come is the
 // engine's answer the UI did not show. A page without the list has a
 // runtime older than receipts: nothing is checked.
-func (d *Driver) received(page playwright.Page, want []string) error {
+func (d *Driver) received(page Page, want []string) error {
 	if len(want) == 0 {
 		return nil
 	}
-	if has, err := page.Evaluate(`() => Array.isArray(window.__reasonr && window.__reasonr.receipts)`); err == nil && has == false {
-		return nil
-	}
-	_, err := page.WaitForFunction(`want => {
-		const got = new Set(((window.__reasonr && window.__reasonr.receipts) || []).map(r => r.kind + ":" + r.name));
-		return want.every(w => got.has(w));
-	}`, want, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
-	if err == nil {
-		return nil
-	}
-	got, _ := page.Evaluate(`() => ((window.__reasonr && window.__reasonr.receipts) || []).map(r => r.kind + ":" + r.name)`)
-	var missing []string
-	have := map[string]bool{}
-	if list, ok := got.([]any); ok {
-		for _, g := range list {
-			have[fmt.Sprint(g)] = true
+	var got []string
+	for end := time.Now().Add(3 * time.Second); ; {
+		var ok bool
+		var err error
+		if got, ok, err = page.Receipts(); err != nil {
+			return err
+		} else if !ok {
+			return nil
 		}
+		if missing := absent(want, got); len(missing) == 0 {
+			return nil
+		} else if time.Now().After(end) {
+			return fmt.Errorf("the engine sent %s, and the UI did not show it", strings.Join(missing, ", "))
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// absent are the wanted ones not got.
+func absent(want, got []string) []string {
+	have := map[string]bool{}
+	for _, g := range got {
+		have[g] = true
+	}
+	var out []string
 	for _, w := range want {
 		if !have[w] {
-			missing = append(missing, w)
+			out = append(out, w)
 		}
 	}
-	return fmt.Errorf("the engine sent %s, and the UI did not show it", strings.Join(missing, ", "))
+	return out
+}
+
+// changed waits until the labels starting with prefix are not before.
+func changed(page Page, prefix string, before []string, timeout time.Duration) bool {
+	for end := time.Now().Add(timeout); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if now, err := page.Labels(prefix); err == nil && !slices.Equal(now, before) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasInput waits until an input set its setter.
+func (d *Driver) hasInput(page Page, label string) bool {
+	for end := time.Now().Add(d.r.Timeout); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if ok, err := page.HasInput(label); err == nil && ok {
+			return true
+		}
+	}
+	return false
 }
 
 // screenData is the screen data response.
@@ -638,7 +645,7 @@ type screenData struct {
 // (a card's action) or the app computes it (the one surge policy): the
 // screen shows the step's target, or the place acts on another record and
 // does not fit the step.
-func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
+func targetShown(resp Response, s *step, c cand) (string, error) {
 	t := c.node.Bind.Target
 	if t == nil || t.From != reasonr.UIFromData && t.From != reasonr.UIFromExpr || s.target == nil {
 		return "", nil
@@ -670,10 +677,10 @@ func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
 	return "", nil
 }
 
-func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+func (d *Driver) query(page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
-		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
+	resp, err := page.Expect(func(method, u string) bool {
+		return method == "GET" && urlPath(u) == dataPath
 	}, func() error { return d.open(page, c, path) })
 	if errors.Is(err, errNoScreen) {
 		return nil, "the place is hidden", nil
@@ -699,8 +706,8 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 		suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
 		// The runtime asks again on each input: the answer is the one to
 		// the request with every filter entered.
-		resp, err := page.ExpectResponse(func(r playwright.Response) bool {
-			return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && withArgs(r.URL(), filters)
+		resp, err := page.Expect(func(method, u string) bool {
+			return method == "GET" && urlPath(u) == suffix && withArgs(u, filters)
 		}, func() error { return d.setInputs(page, c.place.Name, filters) })
 		if err != nil {
 			return nil, "filters: " + err.Error(), nil
@@ -732,8 +739,7 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 	if st.Result, err = d.h.DecodeJSON(st.Arena, *s.mi.Result, data); err != nil {
 		return nil, "", fmt.Errorf("result: %w", err)
 	}
-	res := page.Locator(sel("result:" + c.place.Name)).First()
-	if v, err := res.GetAttribute("data-rr-value"); err != nil || v == "" {
+	if v, err := page.Value(At("result:" + c.place.Name)); err != nil || v == "" {
 		return nil, "", fmt.Errorf("result %s is not shown in the UI", c.place.Name)
 	}
 	return st, "", nil
@@ -743,10 +749,10 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 // inputs the search reads with the step's values and opens the input, whose
 // primitive runs the search; the answer to the request with every value
 // is the step's result.
-func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+func (d *Driver) searched(page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
-		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
+	resp, err := page.Expect(func(method, u string) bool {
+		return method == "GET" && urlPath(u) == dataPath
 	}, func() error { return d.open(page, c, path) })
 	if errors.Is(err, errNoScreen) {
 		return nil, "the place is hidden", nil
@@ -775,14 +781,13 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 		}
 	}
 	// A form in a sheet opens by its button first.
-	input := page.Locator(sel(c.search.input)).First()
-	open := page.Locator(sel("open:" + c.search.form)).First()
-	if err := page.Locator(sel(c.search.input) + ", " + sel("open:"+c.search.form)).First().WaitFor(
-		playwright.LocatorWaitForOptions{Timeout: playwright.Float(3000)}); err != nil {
+	input := At(c.search.input)
+	open := At("open:" + c.search.form)
+	if _, err := page.WaitFor(3*time.Second, false, input, open); err != nil {
 		return nil, "the place is hidden", nil
 	}
-	if visible, _ := input.IsVisible(); !visible && count(open) > 0 {
-		if err := open.Click(); err != nil {
+	if !page.Visible(input) && page.Count(open) > 0 {
+		if err := page.Click(open); err != nil {
 			return nil, "", err
 		}
 	}
@@ -808,16 +813,16 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 		return nil, "inputs: " + err.Error(), nil
 	}
 	suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
-	resp, err = page.ExpectResponse(func(r playwright.Response) bool {
-		return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && searchArgs(r.URL(), c.search.param, asked)
+	resp, err = page.Expect(func(method, u string) bool {
+		return method == "GET" && urlPath(u) == suffix && searchArgs(u, c.search.param, asked)
 	}, func() error {
-		if err := input.Click(); err != nil {
+		if err := page.Click(input); err != nil {
 			return err
 		}
 		if typed == "" {
 			return nil
 		}
-		return input.Locator("input").First().Fill(typed)
+		return page.Type(input, typed)
 	})
 	if err != nil {
 		return nil, "the search: " + err.Error(), nil
@@ -883,15 +888,15 @@ func (d *Driver) filters(s *step, c cand) map[string]json.RawMessage {
 	return out
 }
 
-func (d *Driver) setInputs(page playwright.Page, place string, vals map[string]json.RawMessage) error {
+func (d *Driver) setInputs(page Page, place string, vals map[string]json.RawMessage) error {
 	for name, v := range vals {
 		label := "input:" + place + "." + name
-		if _, err := page.WaitForFunction(`l => !!(window.__reasonr && window.__reasonr.inputs[l])`, label); err != nil {
+		if !d.hasInput(page, label) {
 			return fmt.Errorf("no input %s", name)
 		}
 		var x any
 		_ = json.Unmarshal(v, &x)
-		if _, err := page.Evaluate(`([l, v]) => window.__reasonr.inputs[l](v)`, []any{label, x}); err != nil {
+		if err := page.SetInput(label, x); err != nil {
 			return err
 		}
 	}
@@ -916,11 +921,6 @@ func withArgs(raw string, filters map[string]json.RawMessage) bool {
 		}
 	}
 	return true
-}
-
-func count(l playwright.Locator) int {
-	n, _ := l.Count()
-	return n
 }
 
 func urlPath(raw string) string {
