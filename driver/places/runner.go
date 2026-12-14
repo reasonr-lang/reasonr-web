@@ -54,6 +54,10 @@ type Runner struct {
 	Timeout   time.Duration // waiting for an element; 0 — 10 s
 	// Open signs a page in.
 	Open func(ctx context.Context, s Session) (Page, error)
+	// Done, when set, sees each step done through a place, on its page
+	// before the page closes (the instructions' recorder); ctx is the
+	// step's (reasonr.StepOf), who the caller's label.
+	Done func(ctx context.Context, page Page, place, who string)
 
 	mu      sync.Mutex
 	used    map[string]bool
