@@ -273,8 +273,11 @@ func (r *recorder) video(dir, base string, l *lessonRec) (string, string, error)
 	if o, err := cmd.CombinedOutput(); err != nil {
 		return "", "", fmt.Errorf("ffmpeg concat: %v: %s", err, strings.TrimSpace(string(o)))
 	}
-	for _, p := range parts {
+	// The parts, the steps' videos and voices are in the video now.
+	for i, p := range parts {
 		_ = os.Remove(p)
+		_ = os.Remove(filepath.Join(dir, l.steps[i].video))
+		_ = os.Remove(filepath.Join(dir, fmt.Sprintf("step-%d.%s.wav", i+1, r.code())))
 	}
 	return name, cues.String(), nil
 }
