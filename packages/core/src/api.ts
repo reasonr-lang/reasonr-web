@@ -101,7 +101,22 @@ export function idempotencyKey(): string {
   return out;
 }
 
+/** modelHeader names the model an app API answer comes from. */
+export const modelHeader = "Reasonr-Model";
+
 export class Api {
+  /** model is the model of the first answer; modelChanged — a later answer came from another (a rollout). */
+  model?: string;
+  modelChanged = false;
+
+  /** seen notes the model of an answer. */
+  private seen(resp: Response) {
+    const m = resp.headers?.get?.(modelHeader);
+    if (!m) return;
+    if (this.model === undefined) this.model = m;
+    else if (m !== this.model) this.modelChanged = true;
+  }
+
   constructor(public base: string, public session: Session | null, public lang?: string, public actAs?: ActAs | null) {}
 
   /** The credentials headers: the session and the user acted as. */
@@ -117,6 +132,7 @@ export class Api {
     if (auth) this.auth(headers);
     if (this.lang) headers["Accept-Language"] = this.lang;
     const resp = await withRetry(() => fetch(this.base + path, { headers }));
+    this.seen(resp);
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as T;
@@ -158,6 +174,7 @@ export class Api {
     this.auth(headers);
     const body = JSON.stringify({ target, args: tokens(args) });
     const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}`, { method: "POST", headers, body }));
+    this.seen(resp);
     const text = await resp.text();
     try {
       return JSON.parse(text) as CommandResult;

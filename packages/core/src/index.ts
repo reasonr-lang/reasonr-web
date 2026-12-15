@@ -4,7 +4,7 @@
 // runtime (@tycheg/reasonr-runtime) and the mobile one are shells over it:
 // each gives its Host (a labelled box, a link, the automatic UI, the form
 // of a label).
-export { actAsHeader, sessionHeader, Api, ApiError, fileToken, idempotencyKey, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";
+export { actAsHeader, sessionHeader, Api, ApiError, fileToken, idempotencyKey, modelHeader, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";
 export { useAssistant, type AssistantChat, type ChatEntry } from "./assistant";
 export {
   inputId, propName, renderRoot, ScreenContext, ScreenView, setHost, useLabel, useScreen,

@@ -222,9 +222,16 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
 
   const navigate = useCallback((screen: string, params: Record<string, Value>) => {
     const r = { app: route.app, screen, params };
+    // The engine answers from another model (a rollout, compiler plan
+    // 0046): the next screen loads the page again, with the new model and
+    // the runtime that serves it.
+    if (api.modelChanged) {
+      location.assign(routeURL(r));
+      return;
+    }
     history.pushState(null, "", routeURL(r));
     setRoute(r);
-  }, [route.app]);
+  }, [route.app, api]);
   const logout = () => {
     setActAs(null);
     saveSession(null);

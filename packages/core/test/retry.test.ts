@@ -87,3 +87,22 @@ describe("live connection", () => {
     }
   });
 });
+
+describe("the model of the answers", () => {
+  it("notes when the engine answers from another model", async () => {
+    let model = "m1";
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("{}", { status: 200, headers: { "Reasonr-Model": model } })) as typeof fetch;
+    try {
+      const api = new Api("http://engine", null);
+      await api.login();
+      await api.login();
+      expect([api.model, api.modelChanged]).toEqual(["m1", false]);
+      model = "m2"; // the rollout reached this process
+      await api.login();
+      expect([api.model, api.modelChanged]).toEqual(["m1", true]);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
