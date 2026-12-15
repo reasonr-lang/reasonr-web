@@ -10,6 +10,8 @@ import (
 	reasonr "github.com/tycheg/reasonr-compiler"
 	"github.com/tycheg/reasonr-engine/kind"
 	"github.com/tycheg/reasonr-engine/port/registry"
+
+	"github.com/tycheg/reasonr-web/driver/places"
 )
 
 // A binary that links the package has reasonrd test --driver web and
@@ -26,7 +28,7 @@ type Engine struct {
 	artifacts string
 	headed    bool
 	timeout   time.Duration
-	runners   []*Runner
+	browsers  []*browser
 }
 
 var _ kind.TestDriver = (*Engine)(nil)
@@ -42,24 +44,26 @@ func (e *Engine) Flags(fl *flag.FlagSet) {
 }
 
 func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string, api kind.TestAPIFactory) (kind.TestRuns, error) {
-	r := &Runner{
-		URL: url, API: api, Model: model, Schema: m.Schema(), UI: m.UI(),
-		Place: e.place, Navigate: e.navigate == "path", Artifacts: e.artifacts,
-		Timeout: e.timeout, Headed: e.headed,
-	}
-	if err := r.Start(); err != nil {
+	b, err := launch(url, e.timeout, e.headed)
+	if err != nil {
 		return kind.TestRuns{}, err
 	}
-	e.runners = append(e.runners, r)
+	e.browsers = append(e.browsers, b)
+	r := &places.Runner{
+		URL: url, API: api, Model: model, Schema: m.Schema(), UI: m.UI(), Platform: "web",
+		Place: e.place, Navigate: e.navigate == "path", Artifacts: e.artifacts,
+		Timeout: e.timeout, Open: b.open,
+	}
+	r.Start()
 	// The places no step went through: reasonrd test --coverage ui reports them.
 	return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}, nil
 }
 
 func (e *Engine) Close() {
-	for _, r := range e.runners {
-		r.Close()
+	for _, b := range e.browsers {
+		b.close()
 	}
-	e.runners = nil
+	e.browsers = nil
 }
 
 // webCommand is reasonrd web install [--with-deps]: the Playwright driver

@@ -51,3 +51,12 @@ export function sendReceipts(to: ((batch: Receipt[]) => void) | null): void {
   sink = to;
   if (!to) queue = [];
 }
+
+/**
+ * drivenByTest reports whether a UI test driver drives the app (it sets
+ * globalThis.__reasonr.driven): what the device would do on its own, such
+ * as reporting its position, waits, or it would race the test's steps.
+ */
+export function drivenByTest(): boolean {
+  return (globalThis as unknown as { __reasonr?: { driven?: boolean } }).__reasonr?.driven === true;
+}

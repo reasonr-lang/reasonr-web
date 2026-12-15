@@ -9,7 +9,7 @@ export {
   inputId, propName, renderRoot, ScreenContext, ScreenView, setHost, useLabel, useScreen,
   type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type Sorting,
 } from "./screen";
-export { receipt, sendReceipts, type Receipt } from "./receipts";
+export { drivenByTest, receipt, sendReceipts, type Receipt } from "./receipts";
 export { detectLang, formatValue, humanize, LangContext, languages, locale, permissionLabel, saveLang, useLang, useT, type Lang, type LangState } from "./i18n";
 export { randomUUID } from "./uuid";
 export type * from "./types";
