@@ -167,6 +167,11 @@ export interface ScreenData {
   nodes: Record<string, NodeState>;
   /** The types the screen's live nodes read (plan 0027); absent — reread on any change. */
   reads?: string[];
+  /**
+   * The screen parameters as their types read them: a string id written
+   * without quotes in the address (?dealId=2019) is the string "2019" here.
+   */
+  params?: Record<string, Value>;
 }
 
 export interface BusinessError {

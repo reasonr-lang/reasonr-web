@@ -2,7 +2,7 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, languages, savedLang, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -96,7 +96,7 @@ export interface ShellProps {
   onLogout(): void;
 }
 
-interface Route {
+export interface Route {
   app: string;
   screen: string;
   params: Record<string, Value>;
@@ -104,7 +104,7 @@ interface Route {
   after?: string;
 }
 
-function parseRoute(): Route {
+export function parseRoute(): Route {
   const parts = location.pathname.replace(/^\/ui\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   const params: Record<string, Value> = {};
   let after: string | undefined;
@@ -123,10 +123,20 @@ function parseRoute(): Route {
   return { app: parts[0] ?? "", screen: parts[1] ?? "", params, after };
 }
 
-function routeURL(r: Route): string {
+/** A string that the address would read back as another value (2019, true): it goes quoted. */
+function readsAsJSON(s: string): boolean {
+  try {
+    JSON.parse(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function routeURL(r: Route): string {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(r.params)) {
-    if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    if (v !== undefined && v !== null) q.set(k, typeof v === "string" && !readsAsJSON(v) ? v : JSON.stringify(v));
   }
   const qs = q.toString();
   return `/ui/${encodeURIComponent(r.app)}/${encodeURIComponent(r.screen)}${qs ? "?" + qs : ""}`;
@@ -175,6 +185,12 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
       oidcCallback(login.oidc).then((s) => s && (saveSession(s), setSession(s)), (e) => setProblem(String(e)));
     }
   }, [login, session]);
+  // An app in a language the person did not choose answers in its own base
+  // language (a Russian app for an English browser): its runtime speaks it too.
+  useEffect(() => {
+    const l = manifest?.lang as Lang | undefined;
+    if (l && l !== lang && (languages as readonly string[]).includes(l) && !savedLang()) setLangState(l);
+  }, [manifest, lang]);
   useEffect(() => {
     const pop = () => setRoute(parseRoute());
     addEventListener("popstate", pop);
@@ -187,7 +203,9 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
     api.manifest(route.app).then(setManifest, (e) =>
       setProblem(
         e instanceof ApiError && e.status === 403
-          ? api.actAs ? `You may not act as ${api.actAs.label} in the app ${route.app}: ${e.body.trim()}` : `You have no access to the app ${route.app}`
+          ? api.actAs
+            ? translate(lang, "noActAs", { who: api.actAs.label, app: route.app, why: e.body.trim() })
+            : translate(lang, "noAccess", { app: route.app })
           : String(e),
       ),
     );
@@ -340,6 +358,7 @@ function Toast({ m, close }: { m: Msg & { id: number }; close(): void }) {
 function ScreenPage({ env0, name, params, after: first, stale }: {
   env0: ScreenEnv; name: string; params: Record<string, Value>; after?: string; stale: () => void;
 }) {
+  const { lang } = useLang();
   const [view, setView] = useState<Screen | null>(null);
   const [data, setData] = useState<ScreenData | null>(null);
   const reads = useRef<string[] | undefined>(undefined);
@@ -378,7 +397,7 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   useEffect(() => {
     const hash = manifest.screens[name];
     if (!hash) {
-      setProblem(`The app has no screen ${name}`);
+      setProblem(translate(lang, "noScreen", { screen: name }));
       return;
     }
     api.screen(manifest.app, name, hash).then(setView, (e) => {
@@ -398,7 +417,8 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   if (problem) return <p data-rr="problem">{problem}</p>;
   if (!view || !data) return <p>…</p>;
   const env: ScreenEnv = {
-    ...env0, view, params, states: data.nodes,
+    // The engine's reading of the parameters wins: the address does not know their types.
+    ...env0, view, params: { ...params, ...data.params }, states: data.nodes,
     reload: (pos) => {
       after.current = pos;
       load();

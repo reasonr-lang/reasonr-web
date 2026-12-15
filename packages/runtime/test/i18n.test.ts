@@ -35,3 +35,18 @@ describe("detectLang", () => {
     expect(detectLang()).toBe("en");
   });
 });
+
+describe("Russian", () => {
+  it("formats numbers, money and dates in Russian", () => {
+    expect(formatValue("decimal", "4200000", "ru").replace(/\s/g, " ")).toBe("4 200 000");
+    expect(formatValue("Money", { amount: "1234.5", currency: "rub" }, "ru").replace(/\s/g, " ")).toBe("1 234,50 ₽");
+    expect(formatValue("date", "2026-11-30", "ru")).toBe("30 нояб. 2026 г.");
+    expect(formatValue("bool", false, "ru")).toBe("Нет");
+  });
+
+  it("is a choice the user keeps", () => {
+    saveLang("ru");
+    expect(detectLang()).toBe("ru");
+    saveLang("en");
+  });
+});

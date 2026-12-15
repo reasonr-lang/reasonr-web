@@ -22,6 +22,7 @@ let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
 let staleOnce = false; // the first manifest names an order screen by an old hash
 let receiptsOn = false; // the manifest asks for UI receipts
+let manifestLang: string | undefined; // the language the app answers in
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -72,7 +73,7 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m = { ...manifest, states: appStates, receipts: receiptsOn };
+      const m = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
       if (staleOnce) {
         staleOnce = false;
         m.screens = { ...m.screens, "Ordering.AdminOrder": "old" };
@@ -95,6 +96,7 @@ afterEach(() => {
   rejected = null;
   appStates = undefined;
   sortedOrders = false;
+  manifestLang = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -119,6 +121,13 @@ describe("web runtime", () => {
     const dataCall = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrder?"));
     expect(dataCall?.url).toContain(`orderId=${o1}`);
     expect(dataCall?.auth).toBe("Test actor=Staff:s1, role=admin");
+  });
+
+  it("an app in a language the person did not choose speaks its own", async () => {
+    localStorage.removeItem("reasonr.lang");
+    manifestLang = "de";
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(screen.getByText("Abmelden")).toBeTruthy());
   });
 
   it("a page opened before the model changed rereads the manifest", async () => {

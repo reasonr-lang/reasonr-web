@@ -1,12 +1,12 @@
-// Languages and formats (plan 0033, §3): English by default, German as a
-// translation. The user's choice is kept in the browser; the app API answers
+// Languages and formats (plan 0033, §3): English by default, German and
+// Russian as translations. The user's choice is kept in the browser; the app API answers
 // in the language it is asked for (Accept-Language). Dates, numbers and money
 // follow the language through Intl.
 import { createContext, useContext } from "react";
 import type { Value } from "./types";
 
 /** The languages the runtime and the standard catalog have texts for. */
-export const languages = ["en", "de"] as const;
+export const languages = ["en", "de", "ru"] as const;
 export type Lang = (typeof languages)[number];
 
 const storeKey = "reasonr.lang";
@@ -51,6 +51,9 @@ const texts: Record<Lang, Record<string, string>> = {
     askAssistant: "Ask how to do something, or what to do",
     send: "Send",
     confirm: "Confirm",
+    noAccess: "You have no access to the app {app}",
+    noActAs: "You may not act as {who} in the app {app}: {why}",
+    noScreen: "The app has no screen {screen}",
     "rule.required": "required",
     "rule.type": "a value of another type",
     "rule.format": "a wrong format",
@@ -101,6 +104,9 @@ const texts: Record<Lang, Record<string, string>> = {
     askAssistant: "Fragen Sie, wie etwas geht oder was zu tun ist",
     send: "Senden",
     confirm: "Bestätigen",
+    noAccess: "Sie haben keinen Zugriff auf die App {app}",
+    noActAs: "Sie dürfen in der App {app} nicht als {who} handeln: {why}",
+    noScreen: "Die App hat keinen Bildschirm {screen}",
     upload: "Hochladen",
     permissionGroups: "Berechtigungsgruppen",
     overdue: "Überfällig",
@@ -122,6 +128,63 @@ const texts: Record<Lang, Record<string, string>> = {
     "error.wrongState": "Nicht möglich, solange {machine} „{current}“ ist",
     "error.wrongTransition": "Nicht möglich, solange {machine} „{from}“ ist",
     "error.unavailable": "{system} ist nicht erreichbar: versuchen Sie es später",
+  },  ru: {
+    signIn: "Войти",
+    signOut: "Выйти",
+    more: "Ещё",
+    loading: "Загрузка…",
+    language: "Язык",
+    theme: "Тема",
+    light: "Светлая",
+    dark: "Тёмная",
+    system: "Как в системе",
+    menu: "Меню",
+    save: "Сохранить",
+    cancel: "Отмена",
+    yes: "Да",
+    no: "Нет",
+    total: "Всего",
+    fileUnavailable: "файл недоступен",
+    searchMenu: "Поиск по меню (Ctrl+K)",
+    nothingFound: "Ничего не найдено",
+    pinned: "Закреплённые",
+    pin: "Закрепить",
+    unpin: "Открепить",
+    now: "Сейчас",
+    later: "Позже",
+    today: "Сегодня",
+    tomorrow: "Завтра",
+    openAs: "Открыть в {app} от имени {who}",
+    takePhoto: "Сделать фото",
+    noFilePicker: "Этот телефон не умеет выбирать файлы",
+    assistant: "Ассистент",
+    askAssistant: "Спросите, как что-то сделать или что делать дальше",
+    send: "Отправить",
+    confirm: "Подтвердить",
+    noAccess: "Нет доступа к приложению {app}",
+    noActAs: "В приложении {app} нельзя действовать от имени {who}: {why}",
+    noScreen: "В приложении нет экрана {screen}",
+    upload: "Загрузить",
+    permissionGroups: "Группы прав",
+    overdue: "Просрочено",
+    add: "Добавить",
+    clear: "Очистить",
+    "rule.required": "обязательное поле",
+    "rule.type": "значение другого типа",
+    "rule.format": "неверный формат",
+    "rule.range": "вне допустимых границ",
+    "rule.zone": "не часовой пояс",
+    "rule.file": "не загруженный файл",
+    "rule.encoding": "неверная кодировка",
+    "rule.permission": "не право модели",
+    "rule.scope": "не область видимости модели",
+    "rule.count": "неверное число аргументов",
+    "rule.unknown": "нет такого параметра",
+    "error.forbidden": "Это вам недоступно",
+    "error.invalidArgument": "Неверный ввод: {rule}",
+    "error.wrongState": "Нельзя, пока {machine} — «{current}»",
+    "error.wrongTransition": "Нельзя, пока {machine} — «{from}»",
+    "error.unavailable": "{system} недоступна: попробуйте позже",
   },
 };
 
@@ -140,6 +203,17 @@ export function detectLang(): Lang {
   const locale = (typeof navigator !== "undefined" && navigator.language) || Intl.DateTimeFormat().resolvedOptions().locale || "en";
   const nav = locale.slice(0, 2).toLowerCase();
   return (languages as readonly string[]).includes(nav) ? (nav as Lang) : "en";
+}
+
+/** savedLang is the user's own choice of a language, if they made one. */
+export function savedLang(): Lang | undefined {
+  try {
+    const saved = globalThis.localStorage?.getItem(storeKey);
+    if (saved && (languages as readonly string[]).includes(saved)) return saved as Lang;
+  } catch {
+    // storage is unavailable
+  }
+  return undefined;
 }
 
 /** saveLang keeps the user's choice. */
@@ -163,13 +237,19 @@ export function useLang(): LangState {
   return useContext(LangContext);
 }
 
+/** translate is a text of the runtime in a language, its {names} filled. */
+export function translate(lang: Lang, key: string, args: Record<string, string> = {}): string {
+  const t = texts[lang][key] ?? texts.en[key] ?? key;
+  return t.replace(/\{(\w+)\}/g, (m, k: string) => args[k] ?? m);
+}
+
 /** useT translates the runtime's and the catalog's own texts. */
 export function useT(): (key: string) => string {
   const { lang } = useLang();
   return (key) => texts[lang][key] ?? texts.en[key] ?? key;
 }
 
-const locales: Record<Lang, string> = { en: "en-US", de: "de-DE" };
+const locales: Record<Lang, string> = { en: "en-US", de: "de-DE", ru: "ru-RU" };
 
 /** locale is the Intl locale of a language. */
 export function locale(l: Lang): string {
