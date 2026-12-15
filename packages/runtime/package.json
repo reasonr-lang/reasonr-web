@@ -1,6 +1,6 @@
 {
   "name": "@tycheg/reasonr-runtime",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "description": "The ReasonR web runtime: screen descriptions, data, forms, navigation, notifications, labels",
   "license": "Apache-2.0",
   "repository": {
@@ -11,7 +11,7 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "@tycheg/reasonr-core": "0.7.6"
+    "@tycheg/reasonr-core": "0.7.7"
   },
   "peerDependencies": {
     "react": ">=18",
