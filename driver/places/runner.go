@@ -160,9 +160,12 @@ func (d *Driver) NewID(ctx context.Context, a *reasonr.Arena, t reasonr.TypeRef)
 	return d.h.NewID(ctx, a, t)
 }
 
-// system reports whether the caller is an external system: its answers go through the test API.
+// system reports whether the caller is an external system: its answers go
+// through the test API. So does a role no app admits — a service that calls
+// the model itself (an integration copying a CRM, a robot): no person has a
+// place to act as it.
 func (d *Driver) system(c reasonr.Caller) bool {
-	if c.Subject.Kind != reasonr.KindNone {
+	if c.Subject.Kind != reasonr.KindNone || len(c.Roles) == 0 {
 		return false
 	}
 	for _, role := range c.Roles {
@@ -170,7 +173,12 @@ func (d *Driver) system(c reasonr.Caller) bool {
 			return true
 		}
 	}
-	return false
+	for i := range d.r.UI.Apps {
+		if d.enters(&d.r.UI.Apps[i], c) {
+			return false
+		}
+	}
+	return true
 }
 
 // elsewhere reports whether the step is not the phone's: on a phone, the
