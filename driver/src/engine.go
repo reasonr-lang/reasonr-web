@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	reasonr "github.com/tycheg/reasonr-compiler"
@@ -29,6 +31,9 @@ type Engine struct {
 	headed    bool
 	timeout   time.Duration
 	browsers  []*browser
+	// --record: the lessons' instructions (compiler plan 0045, T3).
+	record, recordLang, recordVoice string
+	rec                             *recorder
 }
 
 var _ kind.TestDriver = (*Engine)(nil)
@@ -41,6 +46,9 @@ func (e *Engine) Flags(fl *flag.FlagSet) {
 	fl.StringVar(&e.artifacts, "artifacts", "", "--driver web: the directory of failure screenshots")
 	fl.BoolVar(&e.headed, "headed", false, "--driver web: show the browser window")
 	fl.DurationVar(&e.timeout, "timeout", 10*time.Second, "--driver web: waiting for a page element")
+	fl.StringVar(&e.record, "record", "", "--driver web: write the lessons' instructions into this directory: a page with the steps' screenshots, a video with subtitles and a voice-over (ffmpeg; Piper with --record-voice)")
+	fl.StringVar(&e.recordLang, "record-lang", "", "--record: the language of the instructions, one of the app's texts (the browser's and the steps' texts, ## [de] …); by default the model's")
+	fl.StringVar(&e.recordVoice, "record-voice", "", "--record: the Piper voice of the language for the voice-over (an .onnx file; PIPER names the command)")
 }
 
 func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string, api kind.TestAPIFactory) (kind.TestRuns, error) {
@@ -48,15 +56,30 @@ func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string,
 	if err != nil {
 		return kind.TestRuns{}, err
 	}
+	if e.record != "" {
+		if e.rec == nil {
+			e.rec = newRecorder(e.record, e.recordLang, e.recordVoice)
+		}
+		e.rec.model(m)
+		b.video = filepath.Join(e.record, ".video")
+		b.locale = e.recordLang
+	}
 	e.browsers = append(e.browsers, b)
 	r := &places.Runner{
 		URL: url, API: api, Model: model, Schema: m.Schema(), UI: m.UI(), Platform: "web",
 		Place: e.place, Navigate: e.navigate == "path", Artifacts: e.artifacts,
 		Timeout: e.timeout, Open: b.open,
 	}
+	if e.rec != nil {
+		r.Done = e.rec.done
+	}
 	r.Start()
 	// The places no step went through: reasonrd test --coverage ui reports them.
-	return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}, nil
+	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}
+	if e.rec != nil {
+		runs.Pick = lessonsOnly()
+	}
+	return runs, nil
 }
 
 func (e *Engine) Close() {
@@ -64,6 +87,13 @@ func (e *Engine) Close() {
 		b.close()
 	}
 	e.browsers = nil
+	if e.rec != nil {
+		if err := e.rec.finish(); err != nil {
+			fmt.Fprintln(os.Stderr, "reasonrd:", err)
+		}
+		_ = os.RemoveAll(filepath.Join(e.record, ".video"))
+		e.rec = nil
+	}
 }
 
 // webCommand is reasonrd web install [--with-deps]: the Playwright driver

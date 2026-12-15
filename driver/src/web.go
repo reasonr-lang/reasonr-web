@@ -29,6 +29,10 @@ type browser struct {
 	timeout time.Duration
 	pw      *playwright.Playwright
 	b       playwright.Browser
+	// video: the pages record their videos here (--record); locale is the
+	// browser's language ("" — its own).
+	video  string
+	locale string
 }
 
 func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
@@ -53,14 +57,21 @@ func (b *browser) close() {
 func (b *browser) open(_ context.Context, s places.Session) (places.Page, error) {
 	// Reduced motion: dialogs open without an animation, so a click lands
 	// on the button and not where it was in the first frame.
-	bctx, err := b.b.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(b.url),
-		ReducedMotion: playwright.ReducedMotionReduce})
+	opt := playwright.BrowserNewContextOptions{BaseURL: playwright.String(b.url), ReducedMotion: playwright.ReducedMotionReduce}
+	if b.video != "" {
+		opt.RecordVideo = &playwright.RecordVideo{Dir: playwright.String(b.video), Size: &playwright.Size{Width: 1280, Height: 720}}
+		opt.Viewport = &playwright.Size{Width: 1280, Height: 720}
+	}
+	if b.locale != "" {
+		opt.Locale = playwright.String(b.locale)
+	}
+	bctx, err := b.b.NewContext(opt)
 	if err != nil {
 		return nil, err
 	}
 	session, _ := json.Marshal(s)
 	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
-		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");"+
+		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");" +
 			"window.__reasonr = { inputs: {}, driven: true };")}); err != nil {
 		bctx.Close()
 		return nil, err
@@ -86,7 +97,11 @@ type page_ struct {
 	page   playwright.Page
 	mu     sync.Mutex
 	thrown []string
+	after  []func() // run once the page is closed (its video written)
 }
+
+// afterClose runs f once the page is closed.
+func (p *page_) afterClose(f func()) { p.after = append(p.after, f) }
 
 var _ places.Page = (*page_)(nil)
 
@@ -240,4 +255,9 @@ func (p *page_) Screenshot(file string) error {
 	return err
 }
 
-func (p *page_) Close() { _ = p.ctx.Close() }
+func (p *page_) Close() {
+	_ = p.ctx.Close()
+	for _, f := range p.after {
+		f()
+	}
+}

@@ -387,6 +387,9 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	if err != nil || why != "" && last {
 		d.shot(page, c.place.Name)
 	}
+	if err == nil && why == "" && d.r.Done != nil {
+		d.r.Done(ctx, page, c.place.Name, s.who)
+	}
 	return st, why, err
 }
 
