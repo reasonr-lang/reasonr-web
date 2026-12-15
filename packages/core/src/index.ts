@@ -7,7 +7,7 @@
 export { actAsHeader, sessionHeader, Api, ApiError, fileToken, idempotencyKey, modelHeader, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";
 export { useAssistant, type AssistantChat, type ChatEntry } from "./assistant";
 export {
-  inputId, propName, renderRoot, ScreenContext, ScreenView, setHost, useLabel, useScreen,
+  inputId, propName, renderRoot, rowID, ScreenContext, ScreenView, setHost, useLabel, useScreen,
   type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type Sorting,
 } from "./screen";
 export { drivenByTest, receipt, sendReceipts, type Receipt } from "./receipts";

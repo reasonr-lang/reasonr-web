@@ -251,11 +251,15 @@ function attrs(env: ScreenEnv, rr: string, value?: Value): Attrs {
   return hostOf(env).label(rr, value);
 }
 
-/** The row identifier for the item label: the first identifier field. */
-function rowID(row: Value, view: Screen, place: string): string {
+/**
+ * The row identifier for the item label: the first identifier field; a
+ * composite one (a key of several fields) in its JSON, as the engine writes
+ * it and UI tests name it.
+ */
+export function rowID(row: Value, view?: Screen, place?: string): string {
   if (row && typeof row === "object") {
     for (const [k, v] of Object.entries(row as Record<string, Value>)) {
-      if (k.endsWith("Id") || k === "id") return String(v);
+      if (k.endsWith("Id") || k === "id") return v !== null && typeof v === "object" ? JSON.stringify(v) : String(v);
     }
   }
   void view;
