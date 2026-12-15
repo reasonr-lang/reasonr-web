@@ -77,6 +77,19 @@ function moveView() {
   mark(v.nodes);
   return v;
 }
+/** The order screen whose edit computes its target on the server from the screen's parameters. */
+let computedTarget = false;
+function computedView() {
+  const v = JSON.parse(JSON.stringify(orderView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      if (n.id === 18 && n.bind) n.bind.target = { name: "order", type: "Ordering.Order.Id", from: "expr", expr: { func: "ui.AdminOrder:Order.Edit.order", args: [{ name: "orderId", type: "Ordering.Order.Id", from: "param", field: "orderId" }] } };
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  return v;
+}
 let data: Record<string, unknown> = {};
 
 function respond(body: unknown, status = 200) {
@@ -106,7 +119,7 @@ beforeEach(() => {
       return respond(m);
     }
     if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(computedTarget ? computedView() : orderView);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : movable ? moveView() : ordersView);
     if (p === "/app/Admin/_receipts") return Promise.resolve(new Response(null, { status: 204 }));
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
@@ -122,6 +135,7 @@ afterEach(() => {
   appStates = undefined;
   sortedOrders = false;
   movable = false;
+  computedTarget = false;
   manifestLang = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -190,6 +204,19 @@ describe("web runtime", () => {
     expect(post.body).toEqual({ target: o1, args: { orderRoute: details.orderRoute, requestedClass: "comfort" } });
     // After the command the screen data is reread with after.
     await waitFor(() => expect(calls.some((c) => c.url.includes("after=7"))).toBe(true));
+  });
+
+  it("a target the layout computes goes as the screen's parameters: the server builds it", async () => {
+    computedTarget = true;
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.body).toMatchObject({ params: { orderId: o1 } });
+    expect((post.body as { target?: unknown }).target).toBeUndefined();
   });
 
   it("table rows: item labels and navigation by open", async () => {

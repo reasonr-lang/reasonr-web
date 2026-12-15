@@ -749,7 +749,9 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     }
     setBusy(true);
     try {
-      const r = await env.api.command(env.manifest.app, env.view.screen, n.id, target, args);
+      // A target the layout computes from the screen's parameters and me is the server's.
+      const computed = b.target?.from === "expr" && !!b.target.expr?.func;
+      const r = await env.api.command(env.manifest.app, env.view.screen, n.id, target, args, computed ? { params: env.params } : {});
       if (r.status !== "accepted") {
         const fieldErrs: Record<string, string> = {};
         for (const e of r.errors ?? []) {
