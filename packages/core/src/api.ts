@@ -169,11 +169,13 @@ export class Api {
     );
   }
 
-  async command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>): Promise<CommandResult> {
+  /** A place's command, or a primitive's command parameter (param). */
+  async command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>, opts: { param?: string } = {}): Promise<CommandResult> {
     const headers: Record<string, string> = { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey() };
     this.auth(headers);
     const body = JSON.stringify({ target, args: tokens(args) });
-    const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}`, { method: "POST", headers, body }));
+    const q = opts.param ? "?" + new URLSearchParams({ param: opts.param }) : "";
+    const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
     this.seen(resp);
     const text = await resp.text();
     try {

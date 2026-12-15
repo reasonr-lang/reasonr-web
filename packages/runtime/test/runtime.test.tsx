@@ -52,6 +52,31 @@ function sortView() {
   v.types["Ordering.OrderListSort"] = { values: ["placedAt", "placedAtDesc"] };
   return v;
 }
+/**
+ * The orders screen whose table takes a command parameter: move calls a
+ * command for a row (the target from the row) with the value it passes.
+ */
+let movable = false;
+function moveView() {
+  const v = JSON.parse(JSON.stringify(ordersView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      if (n.id === 3)
+        n.params = [...(n.params ?? []), {
+          name: "move",
+          provided: ["reason"],
+          command: {
+            type: "Ordering.Order", method: "Cancel", command: true,
+            target: { name: "order", type: "Ordering.Order.Id", from: "row", node: 3, field: "orderId" },
+            args: [{ name: "reason", type: "string", from: "provided", field: "reason" }],
+          },
+        }];
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  return v;
+}
 let data: Record<string, unknown> = {};
 
 function respond(body: unknown, status = 200) {
@@ -82,7 +107,7 @@ beforeEach(() => {
     }
     if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : ordersView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : movable ? moveView() : ordersView);
     if (p === "/app/Admin/_receipts") return Promise.resolve(new Response(null, { status: 204 }));
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
@@ -96,6 +121,7 @@ afterEach(() => {
   rejected = null;
   appStates = undefined;
   sortedOrders = false;
+  movable = false;
   manifestLang = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -216,6 +242,32 @@ describe("web runtime", () => {
     open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Table: MyTable as never });
     await waitFor(() => expect(document.querySelector("[data-my-table]")).not.toBeNull());
     expect(document.querySelector("[data-my-table]")!.getAttribute("data-my-table")).toBe("1");
+  });
+
+  it("a primitive calls its command parameter for a row: the target from the row, the values it passes", async () => {
+    movable = true;
+    const results: boolean[] = [];
+    function Board(p: { data: { items: { orderId: string }[] }; move(row: unknown, reason: string): Promise<boolean>; rr: { root: Record<string, string> } }) {
+      return (
+        <div {...p.rr.root}>
+          <button data-board-move onClick={() => p.move(p.data.items[0], "late").then((ok) => results.push(ok))}>move</button>
+        </div>
+      );
+    }
+    open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Table: Board as never });
+    await waitFor(() => expect(document.querySelector("[data-board-move]")).not.toBeNull());
+    fireEvent.click(document.querySelector("[data-board-move]")!);
+    await waitFor(() => expect(results).toEqual([true]));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.url).toBe("/app/Admin/Ordering.AdminOrders/3?param=move");
+    expect(post.body).toEqual({ target: o1, args: { reason: "late" } });
+    // After the command the screen data is reread with after.
+    await waitFor(() => expect(calls.some((c) => c.url.includes("after=7"))).toBe(true));
+    // A refusal is false, and the runtime says why.
+    rejected = { status: "rejected", errors: [{ name: "tooLate", type: "Ordering.Order" }] };
+    fireEvent.click(document.querySelector("[data-board-move]")!);
+    await waitFor(() => expect(results).toEqual([true, false]));
+    await waitFor(() => expect(document.querySelector('[data-rr="error:tooLate"]')).not.toBeNull());
   });
 
   it("a primitive without an implementation draws the automatic UI", async () => {

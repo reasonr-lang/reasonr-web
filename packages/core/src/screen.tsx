@@ -329,7 +329,7 @@ export function propName(param: string): string {
   return param === "key" || param === "ref" ? param + "Of" : param;
 }
 
-function structure(env: ScreenEnv, n: Node, s: Scope): Record<string, unknown> {
+function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string = (k) => k): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   const kids: Node[] = [];
   for (const c of n.children ?? []) {
@@ -357,6 +357,33 @@ function structure(env: ScreenEnv, n: Node, s: Scope): Record<string, unknown> {
         }
         const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args, { param: pv.name, after: env.after?.() });
         return r.data;
+      };
+    } else if (pv.command) {
+      // A command the primitive calls (a board moving a card): for a row of
+      // the node's list or page, the row first, then the values it passes.
+      const rowed = /^(list|page)</.test(n.bind?.result ?? "");
+      props[name] = async (...values: Value[]): Promise<boolean> => {
+        const b = pv.command!;
+        const passed = rowed ? values.slice(1) : values;
+        const provided: Record<string, Value> = {};
+        (pv.provided ?? []).forEach((p, i) => (provided[p] = passed[i]));
+        const rs: Scope = rowed
+          ? { ...s, provided, value: values[0], rows: new Map(s.rows).set(n.id, { value: values[0], index: -1 }) }
+          : { ...s, provided };
+        const target = b.target ? resolve(env, b.target, rs) : testTarget();
+        const args: Record<string, Value> = {};
+        for (const a of b.args ?? []) {
+          const v = resolve(env, a, rs);
+          if (v !== undefined) args[a.name] = v;
+        }
+        const r = await env.api.command(env.manifest.app, env.view.screen, n.id, target, args, { param: pv.name });
+        if (r.status !== "accepted") {
+          for (const e of r.errors ?? []) env.say({ kind: "error", name: e.name, text: message(env, e, t) });
+          return false;
+        }
+        for (const nt of r.notifications ?? []) env.say({ kind: "notification", name: nt.name, text: message(env, nt, t) });
+        env.reload(r.position);
+        return true;
       };
     }
   }
@@ -416,7 +443,8 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
 
 function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; extra: Record<string, unknown> }) {
   const Impl = impl(env, n.primitive);
-  const props: Record<string, unknown> = { ...structure(env, n, s), caption: n.label, rr: makeRR(env, n, s), node: n, ...extra };
+  const t = useT();
+  const props: Record<string, unknown> = { ...structure(env, n, s, t), caption: n.label, rr: makeRR(env, n, s), node: n, ...extra };
   if (n.to) {
     const params: Record<string, Value> = {};
     for (const a of n.to.args ?? []) params[a.name] = resolve(env, a, s);

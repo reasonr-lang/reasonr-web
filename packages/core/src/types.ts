@@ -51,6 +51,9 @@ export interface PrimValue {
   name: string;
   value?: Expr;
   query?: Bind;
+  /** A command the primitive calls for a row of its data with the values provided names, in order. */
+  command?: Bind;
+  provided?: string[];
   field?: string;
   screen?: string;
 }
