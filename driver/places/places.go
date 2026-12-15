@@ -319,6 +319,11 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 			v = s.args[p.Name]
 		}
 		if v == nil {
+			// A field of a composite target: the campaign of a survey's
+			// exposure keyed by campaign and person.
+			v = keyField(s.target, p.Name)
+		}
+		if v == nil {
 			if !strings.HasSuffix(p.Type, "?") {
 				return nil, false
 			}
@@ -983,3 +988,12 @@ func jsonEqual(a json.RawMessage, b json.RawMessage) bool {
 
 // entityName is the entity name of a type: Ordering.Order, whose Id is written Ordering.Order.Id.
 func entityName(ti *reasonr.TypeInfo) string { return ti.Name }
+
+// keyField is a field of a composite key in canonical JSON, or nil.
+func keyField(key json.RawMessage, name string) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(key, &fields) != nil {
+		return nil
+	}
+	return fields[name]
+}

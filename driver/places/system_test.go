@@ -1,6 +1,7 @@
 package places
 
 import (
+	"encoding/json"
 	"testing"
 
 	reasonr "github.com/tycheg/reasonr-compiler"
@@ -45,5 +46,19 @@ func TestCalledByPrimitive(t *testing.T) {
 		if got := r.calledByPrimitive(c.typ, c.method); got != c.want {
 			t.Errorf("%s.%s: %v, want %v", c.typ, c.method, got, c.want)
 		}
+	}
+}
+
+// TestKeyField: a screen parameter comes from a field of a composite target.
+func TestKeyField(t *testing.T) {
+	key := json.RawMessage(`{"campaign":"c1","person":"p1"}`)
+	if v := keyField(key, "campaign"); string(v) != `"c1"` {
+		t.Fatalf("campaign: %s", v)
+	}
+	if v := keyField(key, "topic"); v != nil {
+		t.Fatalf("topic: %s", v)
+	}
+	if v := keyField(json.RawMessage(`"plain"`), "campaign"); v != nil {
+		t.Fatalf("a plain key: %s", v)
 	}
 }
