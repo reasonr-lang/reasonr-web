@@ -3,6 +3,7 @@
 // labels, data, visibility, forms, sending a command, overriding an
 // implementation. The same set of descriptions is the contract for a mobile runtime.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type Item } from "@tycheg/reasonr-runtime";
 import { primitives, Shell } from "@tycheg/reasonr-std-ui";
@@ -23,6 +24,7 @@ let appStates: Record<string, unknown> | undefined;
 let staleOnce = false; // the first manifest names an order screen by an old hash
 let receiptsOn = false; // the manifest asks for UI receipts
 let manifestLang: string | undefined; // the language the app answers in
+let beacon = false; // the root layout has a primitive with a command parameter
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -111,7 +113,11 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
+      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
+      if (beacon)
+        m.nodes = [...m.nodes, { id: 99, kind: "primitive", primitive: "Beacon", params: [{ name: "ping", provided: ["place"], command: {
+          type: "Ordering.Staff", method: "Ping", command: true, target: { name: "staff", type: "Ordering.Staff.Id", from: "me" },
+          args: [{ name: "place", type: "string", from: "provided", field: "place" }] } }] }];
       if (staleOnce) {
         staleOnce = false;
         m.screens = { ...m.screens, "Ordering.AdminOrder": "old" };
@@ -136,6 +142,7 @@ afterEach(() => {
   sortedOrders = false;
   movable = false;
   computedTarget = false;
+  beacon = false;
   manifestLang = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
@@ -217,6 +224,19 @@ describe("web runtime", () => {
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.body).toMatchObject({ params: { orderId: o1 } });
     expect((post.body as { target?: unknown }).target).toBeUndefined();
+  });
+
+  it("a primitive beside the menu calls its command at the app's root: presence", async () => {
+    beacon = true;
+    function Beacon(p: { ping(place: string): Promise<boolean> }) {
+      useEffect(() => void p.ping("Admin · Orders"), []);
+      return null;
+    }
+    open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Beacon: Beacon as never });
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.url).toBe("/app/Admin/_app/99?param=ping");
+    expect(post.body).toEqual({ target: "s1", args: { place: "Admin · Orders" } });
   });
 
   it("table rows: item labels and navigation by open", async () => {

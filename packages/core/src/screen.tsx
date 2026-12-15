@@ -359,7 +359,7 @@ function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string
           const v = a.from === "provided" ? (provided[a.field ?? a.name] ?? first) : resolve(env, a, { ...s, provided });
           if (v !== undefined) args[a.name] = v;
         }
-        const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args, { param: pv.name, after: env.after?.() });
+        const r = await env.api.query(env.manifest.app, placeScreen(env), n.id, args, { param: pv.name, after: env.after?.() });
         return r.data;
       };
     } else if (pv.command) {
@@ -380,7 +380,7 @@ function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string
           const v = resolve(env, a, rs);
           if (v !== undefined) args[a.name] = v;
         }
-        const r = await env.api.command(env.manifest.app, env.view.screen, n.id, target, args, { param: pv.name });
+        const r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, { param: pv.name });
         if (r.status !== "accepted") {
           for (const e of r.errors ?? []) env.say({ kind: "error", name: e.name, text: message(env, e, t) });
           return false;
@@ -397,6 +397,11 @@ function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string
     }
   }
   return props;
+}
+
+/** The screen of a node's place: the app's root layout (beside the menu) is _app. */
+function placeScreen(env: ScreenEnv): string {
+  return env.view.screen || "_app";
 }
 
 function eventData(data: Value[]): Record<string, Value> {
@@ -751,7 +756,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     try {
       // A target the layout computes from the screen's parameters and me is the server's.
       const computed = b.target?.from === "expr" && !!b.target.expr?.func;
-      const r = await env.api.command(env.manifest.app, env.view.screen, n.id, target, args, computed ? { params: env.params } : {});
+      const r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
       if (r.status !== "accepted") {
         const fieldErrs: Record<string, string> = {};
         for (const e of r.errors ?? []) {

@@ -28,3 +28,22 @@ func TestSystem(t *testing.T) {
 		}
 	}
 }
+
+// TestCalledByPrimitive: a command bound only to a primitive's command
+// parameter — beside the menu or on a screen — is the primitive's.
+func TestCalledByPrimitive(t *testing.T) {
+	ping := reasonr.UIPrimValue{Name: "ping", Command: &reasonr.UIBind{Type: "Activity.Staff", Method: "Beat", Command: true}}
+	move := reasonr.UIPrimValue{Name: "move", Command: &reasonr.UIBind{Type: "Crm.Deal", Method: "Move", Command: true}}
+	r := &Runner{UI: &reasonr.UI{
+		Apps:    []reasonr.UIApp{{Name: "Desk", Nodes: []reasonr.UINode{{ID: 1, Params: []reasonr.UIPrimValue{ping}}}}},
+		Screens: []reasonr.UIScreen{{Name: "Board", Nodes: []reasonr.UINode{{ID: 1, Children: []reasonr.UINode{{ID: 2, Params: []reasonr.UIPrimValue{move}}}}}}},
+	}}
+	for _, c := range []struct {
+		typ, method string
+		want        bool
+	}{{"Activity.Staff", "Beat", true}, {"Crm.Deal", "Move", true}, {"Crm.Deal", "Lose", false}} {
+		if got := r.calledByPrimitive(c.typ, c.method); got != c.want {
+			t.Errorf("%s.%s: %v, want %v", c.typ, c.method, got, c.want)
+		}
+	}
+}
