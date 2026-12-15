@@ -141,7 +141,7 @@ export interface Manifest {
   map?: MapTiles;
   /** The model's permissions and groups, for PermissionTree (plan 0029). */
   permissions?: string[];
-  permissionGroups?: { name: string; permissions: string[] }[];
+  permissionGroups?: { name: string; permissions: string[]; title?: string }[];
   /** The scopes a role may grant, for ScopeInput. */
   scopes?: string[];
 }
