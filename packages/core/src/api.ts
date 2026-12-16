@@ -101,6 +101,19 @@ export function idempotencyKey(): string {
   return out;
 }
 
+/** zoneHeader carries the zone of the user's browser or phone: callerZone in
+ * the model, the default zone of its reports (compiler plan 0047). */
+export const zoneHeader = "Reasonr-Zone";
+
+/** userZone is the IANA zone of the device; "" when it cannot tell. */
+export function userZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** modelHeader names the model an app API answer comes from. */
 export const modelHeader = "Reasonr-Model";
 
@@ -121,6 +134,8 @@ export class Api {
 
   /** The credentials headers: the session and the user acted as. */
   private auth(headers: Record<string, string>) {
+    const zone = userZone();
+    if (zone) headers[zoneHeader] = zone;
     if (!this.session) return;
     if (this.session.cookie) headers[sessionHeader] = "1";
     else headers["Authorization"] = this.session.authorization;
