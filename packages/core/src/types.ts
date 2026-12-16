@@ -51,6 +51,9 @@ export interface PrimValue {
   name: string;
   value?: Expr;
   query?: Bind;
+  /** A command the primitive calls for a row of its data with the values provided names, in order. */
+  command?: Bind;
+  provided?: string[];
   field?: string;
   screen?: string;
 }
@@ -138,7 +141,7 @@ export interface Manifest {
   map?: MapTiles;
   /** The model's permissions and groups, for PermissionTree (plan 0029). */
   permissions?: string[];
-  permissionGroups?: { name: string; permissions: string[] }[];
+  permissionGroups?: { name: string; permissions: string[]; title?: string }[];
   /** The scopes a role may grant, for ScopeInput. */
   scopes?: string[];
 }
@@ -167,6 +170,11 @@ export interface ScreenData {
   nodes: Record<string, NodeState>;
   /** The types the screen's live nodes read (plan 0027); absent — reread on any change. */
   reads?: string[];
+  /**
+   * The screen parameters as their types read them: a string id written
+   * without quotes in the address (?dealId=2019) is the string "2019" here.
+   */
+  params?: Record<string, Value>;
 }
 
 export interface BusinessError {

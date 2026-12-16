@@ -72,9 +72,10 @@ interface TreeNode {
  * (Context.Type.Method, or Type.Method in a flat model), with the groups
  * first under groupsTitle, each named like a scope ("Drivers: driver desk").
  */
-export function permissionTree(perms: string[], groups: { name: string }[], groupsTitle = "Permission groups"): TreeNode[] {
+export function permissionTree(perms: string[], groups: { name: string; title?: string }[], groupsTitle = "Permission groups"): TreeNode[] {
   const out: TreeNode[] = [];
-  if (groups.length) out.push({ key: "$groups", title: groupsTitle, children: groups.map((g) => ({ key: g.name, title: scopeLabel(g.name) })) });
+  // A group says what it gives (its documentation comment), else its name.
+  if (groups.length) out.push({ key: "$groups", title: groupsTitle, children: groups.map((g) => ({ key: g.name, title: g.title || scopeLabel(g.name) })) });
   const byType = new Map<string, TreeNode>();
   const byCtx = new Map<string, TreeNode>();
   for (const p of perms) {

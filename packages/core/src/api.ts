@@ -65,7 +65,58 @@ export const actAsHeader = "X-Reasonr-Act-As";
 /** The header of a request that rides the engine's session cookie (CSRF). */
 export const sessionHeader = "X-Reasonr-Session";
 
+/**
+ * The waits between attempts when the engine is out of reach or answers
+ * 502–504: a process stopping in a rolling update, a balancer switching
+ * (compiler plan 0046). About 6 s in all.
+ */
+export const retryWaits = [200, 400, 800, 1600, 3200];
+
+const retryable = (status: number) => status === 502 || status === 503 || status === 504;
+
+/**
+ * withRetry repeats a request while the engine is out of reach or answers
+ * 502–504; a command repeats with its idempotency key, so the engine
+ * answers a repeat of a command it already ran with that command's answer.
+ */
+export async function withRetry(send: () => Promise<Response>, waits = retryWaits): Promise<Response> {
+  for (let i = 0; ; i++) {
+    let resp: Response | undefined;
+    try {
+      resp = await send();
+    } catch (e) {
+      if (i >= waits.length) throw e;
+    }
+    if (resp && (!retryable(resp.status) || i >= waits.length)) return resp;
+    await new Promise((r) => setTimeout(r, waits[i]));
+  }
+}
+
+/** idempotencyKey is a fresh key for one command, kept across its repeats. */
+export function idempotencyKey(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  let out = "";
+  for (let i = 0; i < 32; i++) out += Math.floor(Math.random() * 16).toString(16);
+  return out;
+}
+
+/** modelHeader names the model an app API answer comes from. */
+export const modelHeader = "Reasonr-Model";
+
 export class Api {
+  /** model is the model of the first answer; modelChanged — a later answer came from another (a rollout). */
+  model?: string;
+  modelChanged = false;
+
+  /** seen notes the model of an answer. */
+  private seen(resp: Response) {
+    const m = resp.headers?.get?.(modelHeader);
+    if (!m) return;
+    if (this.model === undefined) this.model = m;
+    else if (m !== this.model) this.modelChanged = true;
+  }
+
   constructor(public base: string, public session: Session | null, public lang?: string, public actAs?: ActAs | null) {}
 
   /** The credentials headers: the session and the user acted as. */
@@ -80,7 +131,8 @@ export class Api {
     const headers: Record<string, string> = {};
     if (auth) this.auth(headers);
     if (this.lang) headers["Accept-Language"] = this.lang;
-    const resp = await fetch(this.base + path, { headers });
+    const resp = await withRetry(() => fetch(this.base + path, { headers }));
+    this.seen(resp);
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as T;
@@ -117,14 +169,22 @@ export class Api {
     );
   }
 
-  async command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>): Promise<CommandResult> {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
+  /** A place's command, or a primitive's command parameter (param). */
+  async command(
+    app: string,
+    screen: string,
+    node: number,
+    target: Value,
+    args: Record<string, Value>,
+    opts: { param?: string; params?: Record<string, Value> } = {},
+  ): Promise<CommandResult> {
+    const headers: Record<string, string> = { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey() };
     this.auth(headers);
-    const resp = await fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ target, args: tokens(args) }),
-    });
+    // The screen's parameters go along when the server computes the target from them.
+    const body = JSON.stringify(opts.params ? { target, args: tokens(args), params: opts.params } : { target, args: tokens(args) });
+    const q = opts.param ? "?" + new URLSearchParams({ param: opts.param }) : "";
+    const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
+    this.seen(resp);
     const text = await resp.text();
     try {
       return JSON.parse(text) as CommandResult;
@@ -193,22 +253,46 @@ export class Api {
     // The engine's session rides its cookie: the subprotocol carries no credentials.
     const protocols = this.session.cookie ? ["reasonr"] : ["reasonr", wsCredentials(this.session.authorization)];
     if (this.actAs) protocols.push("actas." + base64url(`${this.actAs.actor}:${this.actAs.id}`));
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(url, protocols);
-    } catch {
-      return () => {};
-    }
-    ws.onmessage = (e) => {
+    // A connection the engine closes (a process stopping in a rolling
+    // update, compiler plan 0046) is opened again; once it is back, live
+    // screens reread, so nothing changed in between is missed.
+    let ws: WebSocket | undefined;
+    let stopped = false;
+    let attempt = 0;
+    let last = 0;
+    const connect = () => {
       try {
-        const m = JSON.parse(String(e.data)) as Notification & { change?: number; types?: string[] };
-        if (typeof m.change === "number") onChange?.(m.change, m.types);
-        else on(m);
+        ws = new WebSocket(url, protocols);
       } catch {
-        /* the frame is not JSON — skip it */
+        return;
       }
+      ws.onopen = () => {
+        if (attempt > 0) onChange?.(last);
+        attempt = 0;
+      };
+      ws.onmessage = (e) => {
+        try {
+          const m = JSON.parse(String(e.data)) as Notification & { change?: number; types?: string[] };
+          if (typeof m.change === "number") {
+            last = m.change;
+            onChange?.(m.change, m.types);
+          } else on(m);
+        } catch {
+          /* the frame is not JSON — skip it */
+        }
+      };
+      ws.onclose = () => {
+        if (stopped) return;
+        const wait = retryWaits[Math.min(attempt, retryWaits.length - 1)];
+        attempt++;
+        setTimeout(() => !stopped && connect(), wait);
+      };
     };
-    return () => ws.close();
+    connect();
+    return () => {
+      stopped = true;
+      ws?.close();
+    };
   }
 }
 

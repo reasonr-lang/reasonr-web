@@ -160,9 +160,12 @@ func (d *Driver) NewID(ctx context.Context, a *reasonr.Arena, t reasonr.TypeRef)
 	return d.h.NewID(ctx, a, t)
 }
 
-// system reports whether the caller is an external system: its answers go through the test API.
+// system reports whether the caller is an external system: its answers go
+// through the test API. So does a role no app admits — a service that calls
+// the model itself (an integration copying a CRM, a robot): no person has a
+// place to act as it.
 func (d *Driver) system(c reasonr.Caller) bool {
-	if c.Subject.Kind != reasonr.KindNone {
+	if c.Subject.Kind != reasonr.KindNone || len(c.Roles) == 0 {
 		return false
 	}
 	for _, role := range c.Roles {
@@ -170,7 +173,12 @@ func (d *Driver) system(c reasonr.Caller) bool {
 			return true
 		}
 	}
-	return false
+	for i := range d.r.UI.Apps {
+		if d.enters(&d.r.UI.Apps[i], c) {
+			return false
+		}
+	}
+	return true
 }
 
 // elsewhere reports whether the step is not the phone's: on a phone, the
@@ -252,6 +260,11 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 		if !command && (d.picked(s) || !d.shown(s)) {
 			return viaAPI()
 		}
+		// A command only a primitive calls — a board's move, a presence
+		// beacon — has no place a person clicks: the API runs it.
+		if command && d.r.calledByPrimitive(ti.Name, mi.Name) {
+			return api()
+		}
 		return d.unavailable(fmt.Sprintf("no place %s.%s for %s", ti.Name, mi.Name, s.who)), nil
 	}
 	d.places = max(d.places, len(cands))
@@ -315,4 +328,34 @@ func (d *Driver) shot(page Page, place string) {
 	name := strings.NewReplacer(":", "_", ".", "_", "/", "_").Replace(place)
 	_ = os.MkdirAll(d.r.Artifacts, 0o755)
 	_ = page.Screenshot(filepath.Join(d.r.Artifacts, fmt.Sprintf("%03d-%s.png", n, name)))
+}
+
+// calledByPrimitive reports whether a command is a primitive's command
+// parameter somewhere in the apps: on a screen or beside the menu.
+func (r *Runner) calledByPrimitive(typ, method string) bool {
+	var walk func([]reasonr.UINode) bool
+	walk = func(nodes []reasonr.UINode) bool {
+		for i := range nodes {
+			for _, pv := range nodes[i].Params {
+				if c := pv.Command; c != nil && c.Type == typ && c.Method == method {
+					return true
+				}
+			}
+			if walk(nodes[i].Children) {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range r.UI.Apps {
+		if walk(r.UI.Apps[i].Nodes) {
+			return true
+		}
+	}
+	for i := range r.UI.Screens {
+		if walk(r.UI.Screens[i].Nodes) {
+			return true
+		}
+	}
+	return false
 }

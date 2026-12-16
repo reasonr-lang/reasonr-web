@@ -3,6 +3,7 @@
 // labels, data, visibility, forms, sending a command, overriding an
 // implementation. The same set of descriptions is the contract for a mobile runtime.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type Item } from "@tycheg/reasonr-runtime";
 import { primitives, Shell } from "@tycheg/reasonr-std-ui";
@@ -22,6 +23,8 @@ let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
 let staleOnce = false; // the first manifest names an order screen by an old hash
 let receiptsOn = false; // the manifest asks for UI receipts
+let manifestLang: string | undefined; // the language the app answers in
+let beacon = false; // the root layout has a primitive with a command parameter
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -51,6 +54,44 @@ function sortView() {
   v.types["Ordering.OrderListSort"] = { values: ["placedAt", "placedAtDesc"] };
   return v;
 }
+/**
+ * The orders screen whose table takes a command parameter: move calls a
+ * command for a row (the target from the row) with the value it passes.
+ */
+let movable = false;
+function moveView() {
+  const v = JSON.parse(JSON.stringify(ordersView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      if (n.id === 3)
+        n.params = [...(n.params ?? []), {
+          name: "move",
+          provided: ["reason"],
+          command: {
+            type: "Ordering.Order", method: "Cancel", command: true,
+            target: { name: "order", type: "Ordering.Order.Id", from: "row", node: 3, field: "orderId" },
+            args: [{ name: "reason", type: "string", from: "provided", field: "reason" }],
+          },
+        }];
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  return v;
+}
+/** The order screen whose edit computes its target on the server from the screen's parameters. */
+let computedTarget = false;
+function computedView() {
+  const v = JSON.parse(JSON.stringify(orderView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      if (n.id === 18 && n.bind) n.bind.target = { name: "order", type: "Ordering.Order.Id", from: "expr", expr: { func: "ui.AdminOrder:Order.Edit.order", args: [{ name: "orderId", type: "Ordering.Order.Id", from: "param", field: "orderId" }] } };
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  return v;
+}
 let data: Record<string, unknown> = {};
 
 function respond(body: unknown, status = 200) {
@@ -72,7 +113,11 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m = { ...manifest, states: appStates, receipts: receiptsOn };
+      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
+      if (beacon)
+        m.nodes = [...m.nodes, { id: 99, kind: "primitive", primitive: "Beacon", params: [{ name: "ping", provided: ["place"], command: {
+          type: "Ordering.Staff", method: "Ping", command: true, target: { name: "staff", type: "Ordering.Staff.Id", from: "me" },
+          args: [{ name: "place", type: "string", from: "provided", field: "place" }] } }] }];
       if (staleOnce) {
         staleOnce = false;
         m.screens = { ...m.screens, "Ordering.AdminOrder": "old" };
@@ -80,8 +125,8 @@ beforeEach(() => {
       return respond(m);
     }
     if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : ordersView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(computedTarget ? computedView() : orderView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : movable ? moveView() : ordersView);
     if (p === "/app/Admin/_receipts") return Promise.resolve(new Response(null, { status: 204 }));
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
@@ -95,6 +140,10 @@ afterEach(() => {
   rejected = null;
   appStates = undefined;
   sortedOrders = false;
+  movable = false;
+  computedTarget = false;
+  beacon = false;
+  manifestLang = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -119,6 +168,13 @@ describe("web runtime", () => {
     const dataCall = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrder?"));
     expect(dataCall?.url).toContain(`orderId=${o1}`);
     expect(dataCall?.auth).toBe("Test actor=Staff:s1, role=admin");
+  });
+
+  it("an app in a language the person did not choose speaks its own", async () => {
+    localStorage.removeItem("reasonr.lang");
+    manifestLang = "de";
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(screen.getByText("Abmelden")).toBeTruthy());
   });
 
   it("a page opened before the model changed rereads the manifest", async () => {
@@ -155,6 +211,32 @@ describe("web runtime", () => {
     expect(post.body).toEqual({ target: o1, args: { orderRoute: details.orderRoute, requestedClass: "comfort" } });
     // After the command the screen data is reread with after.
     await waitFor(() => expect(calls.some((c) => c.url.includes("after=7"))).toBe(true));
+  });
+
+  it("a target the layout computes goes as the screen's parameters: the server builds it", async () => {
+    computedTarget = true;
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.body).toMatchObject({ params: { orderId: o1 } });
+    expect((post.body as { target?: unknown }).target).toBeUndefined();
+  });
+
+  it("a primitive beside the menu calls its command at the app's root: presence", async () => {
+    beacon = true;
+    function Beacon(p: { ping(place: string): Promise<boolean> }) {
+      useEffect(() => void p.ping("Admin · Orders"), []);
+      return null;
+    }
+    open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Beacon: Beacon as never });
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.url).toBe("/app/Admin/_app/99?param=ping");
+    expect(post.body).toEqual({ target: "s1", args: { place: "Admin · Orders" } });
   });
 
   it("table rows: item labels and navigation by open", async () => {
@@ -207,6 +289,32 @@ describe("web runtime", () => {
     open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Table: MyTable as never });
     await waitFor(() => expect(document.querySelector("[data-my-table]")).not.toBeNull());
     expect(document.querySelector("[data-my-table]")!.getAttribute("data-my-table")).toBe("1");
+  });
+
+  it("a primitive calls its command parameter for a row: the target from the row, the values it passes", async () => {
+    movable = true;
+    const results: boolean[] = [];
+    function Board(p: { data: { items: { orderId: string }[] }; move(row: unknown, reason: string): Promise<boolean>; rr: { root: Record<string, string> } }) {
+      return (
+        <div {...p.rr.root}>
+          <button data-board-move onClick={() => p.move(p.data.items[0], "late").then((ok) => results.push(ok))}>move</button>
+        </div>
+      );
+    }
+    open("/ui/Admin/Ordering.AdminOrders", { ...primitives, Table: Board as never });
+    await waitFor(() => expect(document.querySelector("[data-board-move]")).not.toBeNull());
+    fireEvent.click(document.querySelector("[data-board-move]")!);
+    await waitFor(() => expect(results).toEqual([true]));
+    const post = calls.find((c) => c.method === "POST")!;
+    expect(post.url).toBe("/app/Admin/Ordering.AdminOrders/3?param=move");
+    expect(post.body).toEqual({ target: o1, args: { reason: "late" } });
+    // After the command the screen data is reread with after.
+    await waitFor(() => expect(calls.some((c) => c.url.includes("after=7"))).toBe(true));
+    // A refusal is false, and the runtime says why.
+    rejected = { status: "rejected", errors: [{ name: "tooLate", type: "Ordering.Order" }] };
+    fireEvent.click(document.querySelector("[data-board-move]")!);
+    await waitFor(() => expect(results).toEqual([true, false]));
+    await waitFor(() => expect(document.querySelector('[data-rr="error:tooLate"]')).not.toBeNull());
   });
 
   it("a primitive without an implementation draws the automatic UI", async () => {

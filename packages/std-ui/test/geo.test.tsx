@@ -75,6 +75,11 @@ describe("typed inputs", () => {
     expect(tree[1].children![0].children!.map((n) => n.key)).toEqual(["Drivers.Driver.Suspend", "Drivers.Driver.Count"]);
   });
 
+  it("a group with a title shows what it gives", () => {
+    const tree = permissionTree([], [{ name: "Drivers.DriverAdmin", title: "Manage drivers" }]);
+    expect(tree[0].children![0]).toEqual({ key: "Drivers.DriverAdmin", title: "Manage drivers" });
+  });
+
   it("a permission tree names types and methods in words", () => {
     const tree = permissionTree(["Fleet.VehicleMake.UpdateContacts"], []);
     expect(tree[0].children![0].title).toBe("Vehicle make");

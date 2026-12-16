@@ -319,6 +319,11 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 			v = s.args[p.Name]
 		}
 		if v == nil {
+			// A field of a composite target: the campaign of a survey's
+			// exposure keyed by campaign and person.
+			v = keyField(s.target, p.Name)
+		}
+		if v == nil {
 			if !strings.HasSuffix(p.Type, "?") {
 				return nil, false
 			}
@@ -465,6 +470,11 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 	}
 	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
+	}
+	// A place the server hid (the caller may not run it in the record's
+	// state, or at all) is not waited for on the page.
+	if hiddenNode(resp, c.screen, c.node.ID) {
+		return nil, "the place is hidden", nil
 	}
 	if why, err := targetShown(resp, s, c); why != "" || err != nil {
 		return nil, why, err
@@ -670,6 +680,60 @@ type screenData struct {
 	} `json:"nodes"`
 }
 
+// hiddenNode reports whether the screen data hides the node, or the caller
+// may not run the query of a node it stands in (a card the caller may not
+// read draws none of its actions). A card that found nothing or answered a
+// business error may still offer its actions: it is looked for on the page.
+func hiddenNode(resp Response, screen *reasonr.UIScreen, node int) bool {
+	body, err := resp.Body()
+	if err != nil {
+		return false
+	}
+	var sd screenData
+	if json.Unmarshal(body, &sd) != nil {
+		return false
+	}
+	for _, id := range append(ancestors(screen.Nodes, node), node) {
+		ns, ok := sd.Nodes[strconv.Itoa(id)]
+		if !ok {
+			continue
+		}
+		if ns.Hidden {
+			return true
+		}
+		if id != node && !ns.Pending && forbidden(ns.Errors) {
+			return true
+		}
+	}
+	return false
+}
+
+func forbidden(errs []json.RawMessage) bool {
+	for _, raw := range errs {
+		var e struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Name == "forbidden" {
+			return true
+		}
+	}
+	return false
+}
+
+// ancestors are the nodes a node stands in, outermost first.
+func ancestors(nodes []reasonr.UINode, id int) []int {
+	for i := range nodes {
+		n := &nodes[i]
+		if n.ID == id {
+			return []int{}
+		}
+		if path := ancestors(n.Children, id); path != nil {
+			return append([]int{n.ID}, path...)
+		}
+	}
+	return nil
+}
+
 // targetShown checks a place whose target is a field of the screen data
 // (a card's action) or the app computes it (the one surge policy): the
 // screen shows the step's target, or the place acts on another record and
@@ -812,9 +876,32 @@ func (d *Driver) searched(page Page, s *step, c cand, path string) (*reasonr.Ste
 			}
 		}
 	}
+	// A form in a row of a list (a row's action) is looked for in the first
+	// row; a list without rows has no such form, nothing is waited for.
+	var scope *Loc
+	if form := c.screen.Node(c.search.node); form != nil {
+		if list := rowNode(form); list != 0 {
+			listPlace := placeName(c.app, c.screen.Name, list)
+			items, err := page.Labels("item:" + listPlace + ":")
+			if err != nil {
+				return nil, "", err
+			}
+			if len(items) == 0 {
+				return nil, "the place is hidden: the list has no rows", nil
+			}
+			item := At(items[0])
+			scope = &item
+		}
+	}
+	in := func(label string) Loc {
+		if scope == nil {
+			return At(label)
+		}
+		return scope.In(label)
+	}
 	// A form in a sheet opens by its button first.
 	input := At(c.search.input)
-	open := At("open:" + c.search.form)
+	open := in("open:" + c.search.form)
 	if _, err := page.WaitFor(3*time.Second, false, input, open); err != nil {
 		return nil, "the place is hidden", nil
 	}
@@ -849,12 +936,15 @@ func (d *Driver) searched(page Page, s *step, c cand, path string) (*reasonr.Ste
 		return method == "GET" && urlPath(u) == suffix && searchArgs(u, c.search.param, asked)
 	}, func() error {
 		if err := page.Click(input); err != nil {
-			return err
+			return fmt.Errorf("click: %w", err)
 		}
 		if typed == "" {
 			return nil
 		}
-		return page.Type(input, typed)
+		if err := page.Type(input, typed); err != nil {
+			return fmt.Errorf("type %q: %w", typed, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, "the search: " + err.Error(), nil
@@ -983,3 +1073,12 @@ func jsonEqual(a json.RawMessage, b json.RawMessage) bool {
 
 // entityName is the entity name of a type: Ordering.Order, whose Id is written Ordering.Order.Id.
 func entityName(ti *reasonr.TypeInfo) string { return ti.Name }
+
+// keyField is a field of a composite key in canonical JSON, or nil.
+func keyField(key json.RawMessage, name string) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(key, &fields) != nil {
+		return nil
+	}
+	return fields[name]
+}
