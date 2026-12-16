@@ -1,6 +1,6 @@
 {
   "name": "@tycheg/reasonr-app",
-  "version": "0.7.7",
+  "version": "0.7.8",
   "private": true,
   "description": "The embedded build: the runtime and the standard catalog (web/bundle/src/dist)",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@tycheg/reasonr-auth-web": "0.7.7",
+    "@tycheg/reasonr-auth-web": "0.7.8",
     "@tycheg/reasonr-runtime": "*",
     "@tycheg/reasonr-std-ui": "*",
     "react": "^19.3.1",
