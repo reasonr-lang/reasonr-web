@@ -184,6 +184,22 @@ export class Api {
     );
   }
 
+  /**
+   * export downloads a place's stream query (compiler plan 0047) as a file
+   * of the format, csv or xlsx: its content and the name the engine gave.
+   */
+  async export(app: string, screen: string, node: number, args: Record<string, Value>, format: string, opts: { after?: string } = {}) {
+    const q = new URLSearchParams({ args: JSON.stringify(args), format });
+    if (opts.after) q.set("after", opts.after);
+    const headers: Record<string, string> = {};
+    this.auth(headers);
+    const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}?${q}`, { headers }));
+    this.seen(resp);
+    if (!resp.ok) throw new ApiError(resp.status, await resp.text());
+    const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1] ?? `${screen}.${format}`;
+    return { blob: await resp.blob(), name };
+  }
+
   /** A place's command, or a primitive's command parameter (param). */
   async command(
     app: string,

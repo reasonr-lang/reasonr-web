@@ -8,6 +8,8 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
 
+import { analytics } from "./analytics";
+import { Filters } from "./filters";
 import { inputs } from "./inputs";
 import { Menu, MenuGroup } from "./navmenu";
 import { more, stateTone } from "./more";
@@ -58,20 +60,6 @@ function Section({ caption, children }: { caption?: string; children?: Item[] })
 
 // ---------------------------------------------------------------------------
 // Data
-
-function Filters({ filters }: { filters?: Item[] }) {
-  if (!filters?.length) return null;
-  return (
-    <Space wrap style={{ marginBottom: 12 }}>
-      {filters.map((f) => (
-        <Space key={f.key}>
-          <Typography.Text type="secondary">{f.label}</Typography.Text>
-          {f.node}
-        </Space>
-      ))}
-    </Space>
-  );
-}
 
 function rowsOf(data: unknown): Any[] {
   const rows = (Array.isArray(data) ? data : ((data as Page<Any> | undefined)?.items ?? [])) as Any[];
@@ -520,6 +508,7 @@ export const primitives: Registry = {
   TextInput, NumberInput, Checkbox, Select, MultiSelect, DateInput, TimeInput, DateTimeInput, DurationInput,
   EntityPicker, Group, ListInput,
   ...more,
+  ...analytics,
   ...inputs,
   ...when,
   Map, RouteMap, ZoneMap, CellMap, PolygonEditor,
