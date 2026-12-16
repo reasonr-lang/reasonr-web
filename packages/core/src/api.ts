@@ -105,8 +105,11 @@ export function idempotencyKey(): string {
  * the model, the default zone of its reports (compiler plan 0047). */
 export const zoneHeader = "Reasonr-Zone";
 
-/** userZone is the IANA zone of the device; "" when it cannot tell. */
+/** userZone is the IANA zone of the device; "" when it cannot tell. A test
+ * driver sets the zone of the user it plays (__reasonr.zone). */
 export function userZone(): string {
+  const test = (globalThis as { __reasonr?: { zone?: string } }).__reasonr?.zone;
+  if (test) return test;
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
   } catch {
