@@ -27,6 +27,9 @@ type step struct {
 	who    string
 	target json.RawMessage
 	args   map[string]json.RawMessage
+	// api runs the step through the API beneath: a stream's items (a
+	// stream's place is downloaded, not read with the screen).
+	api func() (*reasonr.Step, error)
 }
 
 func (d *Driver) newStep(a *reasonr.Arena, ti *reasonr.TypeInfo, mi *reasonr.MethodInfo, caller reasonr.Caller, id reasonr.Value, args reasonr.Record) (*step, error) {
@@ -799,6 +802,16 @@ func (d *Driver) query(page Page, s *step, c cand, path string) (*reasonr.Step, 
 	ns, ok := sd.Nodes[strconv.Itoa(c.node.ID)]
 	if !ok || ns.Hidden {
 		return nil, "the place is hidden", nil
+	}
+	if s.mi.Stream && s.api != nil {
+		// A stream (plan 0047) is not read with the screen: its place
+		// downloads it as a file. The step enters the filters the user
+		// would, and its items are the same query's through the API.
+		if err := d.setInputs(page, c.place.Name, d.filters(s, c)); err != nil {
+			return nil, "filters: " + err.Error(), nil
+		}
+		st, err := s.api()
+		return st, "", err
 	}
 	data := ns.Data
 	// Filters: the step's values that are not in the screen data are entered.

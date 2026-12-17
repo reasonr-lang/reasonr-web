@@ -247,6 +247,7 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 	if err != nil {
 		return nil, err
 	}
+	s.api = api
 	cands := d.candidates(s, command)
 	// A picker's search is the data of an input, not a screen: when no
 	// place of the caller reaches it (an input on a record's screen the
