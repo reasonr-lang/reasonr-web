@@ -79,6 +79,18 @@ function moveView() {
   mark(v.nodes);
   return v;
 }
+/** The orders screen as a download (plan 0047): node 3 answers a stream, read only when asked. */
+let exported = false;
+function exportView() {
+  const v = JSON.parse(JSON.stringify(ordersView));
+  const n = v.nodes.find((x: any) => x.id === 3);
+  n.primitive = "ExportButton";
+  n.bind.result = "stream<Ordering.OrderRow>";
+  n.bind.args = n.bind.args.filter((a: any) => a.name !== "pageReq");
+  n.params = [{ name: "format", value: { value: "csv" } }];
+  n.children = n.children.filter((c: any) => c.part === "Filters");
+  return v;
+}
 /** The order screen whose edit computes its target on the server from the screen's parameters. */
 let computedTarget = false;
 function computedView() {
@@ -126,9 +138,11 @@ beforeEach(() => {
     }
     if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(computedTarget ? computedView() : orderView);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : movable ? moveView() : ordersView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : movable ? moveView() : exported ? exportView() : ordersView);
     if (p === "/app/Admin/_receipts") return Promise.resolve(new Response(null, { status: 204 }));
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
+    if (exported && url.searchParams.get("format"))
+      return Promise.resolve(new Response("orderId,status\n", { headers: { "Content-Type": "text/csv", "Content-Disposition": 'attachment; filename="List.csv"' } }));
     const name = p.split("/")[3];
     if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
     return respond({ error: "none" }, 404);
@@ -141,6 +155,7 @@ afterEach(() => {
   appStates = undefined;
   sortedOrders = false;
   movable = false;
+  exported = false;
   computedTarget = false;
   beacon = false;
   manifestLang = undefined;
@@ -258,6 +273,26 @@ describe("web runtime", () => {
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(true));
     const q = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!;
     expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "assigned", pageReq: { size: 20, cursor: null, number: 1 } });
+  });
+
+  it("a stream is not read with the screen: a filter changes what the download asks, the browser saves the file", async () => {
+    exported = true;
+    data["Ordering.AdminOrders"] = { nodes: {} };
+    const saved: string[] = [];
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:report", revokeObjectURL: () => {} }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    open("/ui/Admin/Ordering.AdminOrders");
+    const w = window as unknown as { __reasonr: { inputs: Record<string, (v: unknown) => void> } };
+    const label = "input:Admin.AdminOrders:Order.List.wanted";
+    await waitFor(() => expect(w.__reasonr.inputs[label]).toBeTypeOf("function"));
+    w.__reasonr.inputs[label]("assigned");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(false);
+    fireEvent.click(document.querySelector("[data-rr-format=csv]")!);
+    await waitFor(() => expect(saved).toEqual(["List.csv"]));
+    const q = new URLSearchParams(calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!.url.split("?")[1]);
+    expect([q.get("format"), JSON.parse(q.get("args")!)]).toEqual(["csv", { wanted: "assigned" }]);
+    click.mockRestore();
   });
 
   it("a table goes to a page by its number", async () => {

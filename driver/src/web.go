@@ -56,8 +56,12 @@ func (b *browser) close() {
 // open is a new browser context signed in as s, and its page.
 func (b *browser) open(_ context.Context, s places.Session) (places.Page, error) {
 	// Reduced motion: dialogs open without an animation, so a click lands
-	// on the button and not where it was in the first frame.
-	opt := playwright.BrowserNewContextOptions{BaseURL: playwright.String(b.url), ReducedMotion: playwright.ReducedMotionReduce}
+	// on the button and not where it was in the first frame. The zone is
+	// UTC, as the other drivers' callers: the browser sends its zone, the
+	// reports' days follow it (compiler plan 0047), and a test reads the
+	// same days on every machine.
+	opt := playwright.BrowserNewContextOptions{BaseURL: playwright.String(b.url), ReducedMotion: playwright.ReducedMotionReduce,
+		TimezoneId: playwright.String("UTC")}
 	if b.video != "" {
 		opt.RecordVideo = &playwright.RecordVideo{Dir: playwright.String(b.video), Size: &playwright.Size{Width: 1280, Height: 720}}
 		opt.Viewport = &playwright.Size{Width: 1280, Height: 720}
@@ -209,6 +213,17 @@ func (p *page_) Labels(prefix string) ([]string, error) {
 
 func (p *page_) SetIDs(ids []string) error {
 	_, err := p.page.Evaluate(`ids => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.ids = ids; }`, ids)
+	return err
+}
+
+// SetZone holds for the page's next documents too: it is set before the
+// screen opens, and every document starts its hooks anew.
+func (p *page_) SetZone(zone string) error {
+	q, _ := json.Marshal(zone)
+	if err := p.page.AddInitScript(playwright.Script{Content: playwright.String("window.__reasonr.zone = " + string(q) + ";")}); err != nil {
+		return err
+	}
+	_, err := p.page.Evaluate(`z => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.zone = z; }`, zone)
 	return err
 }
 

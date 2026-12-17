@@ -63,6 +63,9 @@ type Page interface {
 	SetIDs(ids []string) error
 	// SetTarget is the identifier the next create sends.
 	SetTarget(target any) error
+	// SetZone is the zone of the user the test plays: the app sends it as
+	// the user's, the queries' callerZone (compiler plan 0047).
+	SetZone(zone string) error
 	// HasInput reports whether an input of the label set its setter.
 	HasInput(label string) (bool, error)
 	// SetInput sets an input's value through its setter.

@@ -373,6 +373,13 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 		return nil, "", err
 	}
 	defer page.Close()
+	// The step's user is in the zone it gives the query's callerZone: the
+	// app sends it from the screen's first read on (compiler plan 0047).
+	if z, ok := callerZone(s, c); ok {
+		if err := page.SetZone(z); err != nil {
+			return nil, "", err
+		}
+	}
 	path := "/ui/" + url.PathEscape(c.app.Name) + "/" + url.PathEscape(c.screen.Name) + "?" + q.Encode()
 	var st *reasonr.Step
 	var why string
@@ -998,11 +1005,25 @@ func searchArgs(raw, param string, asked map[string]json.RawMessage) bool {
 
 // filters gives the step's values for the place's filters that differ from
 // the defaults.
+// callerZone is the zone a step gives a parameter whose default is the
+// user's zone: no input sets it, the app sends the device's.
+func callerZone(s *step, c cand) (string, bool) {
+	for _, a := range c.node.Bind.Args {
+		if v, ok := s.args[a.Name]; ok && a.CallerZone {
+			var z string
+			if json.Unmarshal(v, &z) == nil && z != "" {
+				return z, true
+			}
+		}
+	}
+	return "", false
+}
+
 func (d *Driver) filters(s *step, c cand) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	for _, a := range c.node.Bind.Args {
 		v, ok := s.args[a.Name]
-		if !a.Input || !ok || (a.Default && jsonEqual(v, a.Value)) {
+		if !a.Input || !ok || a.CallerZone || (a.Default && jsonEqual(v, a.Value)) {
 			continue
 		}
 		out[a.Name] = v

@@ -101,6 +101,22 @@ export function idempotencyKey(): string {
   return out;
 }
 
+/** zoneHeader carries the zone of the user's browser or phone: callerZone in
+ * the model, the default zone of its reports (compiler plan 0047). */
+export const zoneHeader = "Reasonr-Zone";
+
+/** userZone is the IANA zone of the device; "" when it cannot tell. A test
+ * driver sets the zone of the user it plays (__reasonr.zone). */
+export function userZone(): string {
+  const test = (globalThis as { __reasonr?: { zone?: string } }).__reasonr?.zone;
+  if (test) return test;
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** modelHeader names the model an app API answer comes from. */
 export const modelHeader = "Reasonr-Model";
 
@@ -121,6 +137,8 @@ export class Api {
 
   /** The credentials headers: the session and the user acted as. */
   private auth(headers: Record<string, string>) {
+    const zone = userZone();
+    if (zone) headers[zoneHeader] = zone;
     if (!this.session) return;
     if (this.session.cookie) headers[sessionHeader] = "1";
     else headers["Authorization"] = this.session.authorization;
@@ -167,6 +185,22 @@ export class Api {
     return this.get<{ data?: Value; errors?: unknown[]; rows?: Record<string, boolean[]> }>(
       `/app/${enc(app)}/${enc(screen)}/${node}?${q}`,
     );
+  }
+
+  /**
+   * export downloads a place's stream query (compiler plan 0047) as a file
+   * of the format, csv or xlsx: its content and the name the engine gave.
+   */
+  async export(app: string, screen: string, node: number, args: Record<string, Value>, format: string, opts: { after?: string } = {}) {
+    const q = new URLSearchParams({ args: JSON.stringify(args), format });
+    if (opts.after) q.set("after", opts.after);
+    const headers: Record<string, string> = {};
+    this.auth(headers);
+    const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}?${q}`, { headers }));
+    this.seen(resp);
+    if (!resp.ok) throw new ApiError(resp.status, await resp.text());
+    const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") ?? "")?.[1] ?? `${screen}.${format}`;
+    return { blob: await resp.blob(), name };
   }
 
   /** A place's command, or a primitive's command parameter (param). */

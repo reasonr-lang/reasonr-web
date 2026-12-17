@@ -61,6 +61,17 @@ export const webHost: Host = {
   Box,
   Link,
   Auto,
+  // The browser downloads the file: a link to its content, clicked.
+  save: async (file, name) => {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
 };
 
 setHost(webHost);

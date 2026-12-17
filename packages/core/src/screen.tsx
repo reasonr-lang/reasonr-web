@@ -108,6 +108,8 @@ export interface Host {
   Link: ComponentType<{ href: string; attrs: Attrs; go(): void; children?: ReactNode }>;
   /** The automatic UI: a primitive without an implementation (RFC §22.1). */
   Auto: ComponentType<Record<string, any>>;
+  /** save gives the user a downloaded file (a report's export, plan 0047): the browser's download, the phone's share sheet. */
+  save?(file: Blob, name: string): Promise<void>;
 }
 
 let defaultHost: Host | undefined;
@@ -344,7 +346,8 @@ function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string
   for (const pv of n.params ?? []) {
     const name = propName(pv.name);
     if (pv.value) props[name] = pv.value.value;
-    else if (pv.field) props[name] = (row: Value) => get(row, pv.field);
+    // A field's accessor carries its path: a chart names its series by it.
+    else if (pv.field) props[name] = Object.assign((row: Value) => get(row, pv.field), { field: pv.field });
     else if (pv.screen) props[name] = () => env.navigate(pv.screen!, {});
     else if (pv.query) {
       props[name] = async (...values: Value[]) => {
@@ -545,6 +548,8 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const filters = useForm(n, s, true);
   const t = useT();
   const page = n.bind?.result?.startsWith("page<");
+  // A stream (plan 0047) is not read with the screen: it is downloaded.
+  const stream = n.bind?.result?.startsWith("stream<");
   // Pages by number (Table pages): the server's data is the first page.
   const pages = page && (n.params ?? []).find((p) => p.name === "pages")?.value?.value === true;
   const [number, setNumber] = useState(1);
@@ -590,6 +595,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   // New filter values come as an argument: the form state updates only at
   // the next render.
   filters.onChange = (values) => {
+    if (stream) return;
     setNumber(1);
     void refetch(null, false, values, pages ? 1 : undefined);
   };
@@ -626,7 +632,21 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const local: ScreenEnv = { ...env, states: { ...env.states, [String(n.id)]: { ...st, rows } } };
   const next = page ? (data as { next?: string | null } | undefined)?.next : null;
   const rr = makeRR(env, n, s);
-  const Box = hostOf(env).Box;
+  const host = hostOf(env);
+  const Box = host.Box;
+  const download = async (format: string) => {
+    setLoading(true);
+    try {
+      const f = await env.api.export(env.manifest.app, env.view.screen, n.id, args(null), format, { after: env.after?.() });
+      if (!host.save) throw new Error("no download on this platform");
+      await host.save(f.blob, f.name);
+      setErrors(undefined);
+    } catch (e) {
+      setErrors(rejection(e));
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <EnvContext.Provider value={local}>
       <Box attrs={rr.result(data)}>
@@ -634,7 +654,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           env={local}
           n={n}
           s={inner}
-          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), filter, paging, sorting,
+          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), filter, paging, sorting, download: stream ? download : undefined,
             errors: errors?.map((e): QueryError => ({ ...e, text: message(env, e, t) })) }}
         />
       </Box>
