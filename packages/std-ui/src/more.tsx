@@ -195,7 +195,7 @@ function Gallery({ value, rr }: Any) {
   );
 }
 
-function FileInput({ value, onChange, error, rr }: Any) {
+function FileInput({ value, onChange, error, uploadFor, rr }: Any) {
   const { api } = useScreen();
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -207,7 +207,7 @@ function FileInput({ value, onChange, error, rr }: Any) {
     setBusy(true);
     setFailed(undefined);
     try {
-      const up = await api.upload(file, file.name);
+      const up = await api.upload(file, file.name, uploadFor);
       setName(up.name);
       onChange(up.file);
     } catch (e) {
@@ -239,7 +239,7 @@ export function fileOf(v: unknown): FileValue | null {
  * FilesInput uploads several files: images show as thumbnails, other files
  * as links; each may be removed. The value is the files' tokens.
  */
-function FilesInput({ value, onChange, error, rr }: Any) {
+function FilesInput({ value, onChange, error, uploadFor, rr }: Any) {
   const { api } = useScreen();
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -252,7 +252,7 @@ function FilesInput({ value, onChange, error, rr }: Any) {
     setFailed(undefined);
     try {
       const added: string[] = [];
-      for (const file of Array.from(list)) added.push((await api.upload(file, file.name)).file);
+      for (const file of Array.from(list)) added.push((await api.upload(file, file.name, uploadFor)).file);
       onChange([...files.map(fileToken), ...added]);
     } catch (e) {
       setFailed(String((e as Error).message ?? e));

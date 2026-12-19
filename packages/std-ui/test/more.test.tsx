@@ -123,12 +123,12 @@ describe("files", () => {
     const upload = vi.fn().mockResolvedValue({ file: "tok", id: "f1", name: "receipt.pdf", media: "application/pdf", size: 3 });
     const onChange = vi.fn();
     const { FileInput } = primitives;
-    const { container } = show(<FileInput onChange={onChange} rr={rr("in")} />, env({ upload }));
+    const { container } = show(<FileInput onChange={onChange} uploadFor="Expenses.Claim.Submit.receipt" rr={rr("in")} />, env({ upload }));
     const input = container.querySelector('[data-rr="in"] input[type="file"]')!;
     const file = new File(["abc"], "receipt.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file] } });
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("tok"));
-    expect(upload).toHaveBeenCalledWith(file, "receipt.pdf");
+    expect(upload).toHaveBeenCalledWith(file, "receipt.pdf", "Expenses.Claim.Submit.receipt");
     expect(container.querySelector('[data-rr="in"]')!.textContent).toContain("receipt.pdf");
     // The native input stays out of sight: the theme's styles show [hidden] inputs.
     expect((input as HTMLElement).style.display).toBe("none");

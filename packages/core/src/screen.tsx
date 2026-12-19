@@ -186,6 +186,8 @@ function baseType(t: string) {
 /** A command form or query filters: input values by path. */
 export interface Form {
   place: string;
+  /** The command a form calls, Type.Method: a file input uploads for its parameter (plan 0049). */
+  method?: string;
   values: Record<string, Value>;
   set(path: string[], v: Value): void;
   error(path: string[]): string | undefined;
@@ -492,6 +494,7 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       value={value}
       onChange={(v: Value) => form?.set(path, v)}
       error={form?.error(path)}
+      uploadFor={form?.method && path.length === 1 ? `${form.method}.${path[0]}` : undefined}
       type={n.fieldType}
       caption={n.label}
       rr={{ ...rr, root: rr.input(n.field ?? "") }}
@@ -697,6 +700,7 @@ function useForm(n: Node, s: Scope, filters: boolean): FormState {
   const ref = useRef<FormState>(null as unknown as FormState);
   const form: FormState = {
     place: n.place ?? "",
+    method: n.bind?.command ? `${n.bind.type}.${n.bind.method}` : undefined,
     values,
     errors,
     setErrors,

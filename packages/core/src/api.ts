@@ -254,11 +254,14 @@ export class Api {
   /**
    * upload stores a file for a command argument of type file (plan 0028) and
    * returns its token, which the argument takes, with what the engine stored.
+   * target, Type.Method.param, is the parameter it is for: the engine checks
+   * its @file limits on upload (plan 0049).
    */
-  async upload(file: Blob, name: string): Promise<UploadedFile> {
+  async upload(file: Blob, name: string, target?: string): Promise<UploadedFile> {
     const headers: Record<string, string> = { "Content-Type": file.type || "application/octet-stream" };
     this.auth(headers);
-    const resp = await fetch(`${this.base}/api/files?name=${enc(name)}`, { method: "POST", headers, body: file });
+    const forParam = target ? `&for=${enc(target)}` : "";
+    const resp = await fetch(`${this.base}/api/files?name=${enc(name)}${forParam}`, { method: "POST", headers, body: file });
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as UploadedFile;
