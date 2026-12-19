@@ -1,4 +1,5 @@
 // The client of the app API (adapters/http/appapi; RFC §22).
+import { applyRowPatch, parseSSE, type RowPatch } from "./live";
 import type { ActAs, CommandResult, Login, Manifest, Notification, Screen, ScreenData, Session, Value } from "./types";
 
 export class ApiError extends Error {
@@ -278,6 +279,46 @@ export class Api {
     const resp = await fetch(this.base + url, { headers });
     if (!resp.ok) throw new ApiError(resp.status, await resp.text());
     return resp.blob();
+  }
+
+  /**
+   * live streams a query (GET /api/{Type}/{Query}, compiler plans 0027,
+   * 0049): onResult gets its result, then each change; a list or a page
+   * comes as row patches the stream applies. It returns the stop function.
+   */
+  live<T = unknown>(type: string, query: string, args: Record<string, Value>, onResult: (result: T) => void, onError?: (e: unknown) => void): () => void {
+    const q = new URLSearchParams({ diffs: "rows" });
+    for (const [k, v] of Object.entries(args)) {
+      if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    }
+    const headers: Record<string, string> = { Accept: "text/event-stream" };
+    this.auth(headers);
+    const stop = new AbortController();
+    void (async () => {
+      try {
+        const resp = await fetch(`${this.base}/api/${enc(type)}/${enc(query)}?${q}`, { headers, signal: stop.signal });
+        if (!resp.ok || !resp.body) throw new ApiError(resp.status, await resp.text());
+        const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        let last: T | undefined;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          const { events, rest } = parseSSE(buffer + value);
+          buffer = rest;
+          for (const e of events) {
+            if (e.event === "result") last = JSON.parse(e.data) as T;
+            else if (e.event === "patch" && last !== undefined) last = applyRowPatch(last, JSON.parse(e.data) as RowPatch);
+            else if (e.event === "error") throw new ApiError(422, e.data);
+            else continue;
+            onResult(last as T);
+          }
+        }
+      } catch (e) {
+        if (!stop.signal.aborted) onError?.(e);
+      }
+    })();
+    return () => stop.abort();
   }
 
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */
