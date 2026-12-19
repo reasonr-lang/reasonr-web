@@ -9,6 +9,7 @@ import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
 import { formatValue, humanize, useLang, useT } from "./i18n";
 import { randomUUID } from "./uuid";
+import { receipt } from "./receipts";
 
 /** An element of a part or of a primitive's children: a caption and a node. */
 export interface Item {
@@ -587,7 +588,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       }
       setErrors(r.errors as BusinessError[] | undefined);
     } catch (e) {
-      setErrors(rejection(e));
+      setErrors(rejection(e, env.view.screen));
     } finally {
       setLoading(false);
     }
@@ -642,7 +643,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       await host.save(f.blob, f.name);
       setErrors(undefined);
     } catch (e) {
-      setErrors(rejection(e));
+      setErrors(rejection(e, env.view.screen));
     } finally {
       setLoading(false);
     }
@@ -719,7 +720,7 @@ function useForm(n: Node, s: Scope, filters: boolean): FormState {
 
 // rejection is the errors of a refused request: those its body names, or
 // one with the failure's text.
-function rejection(e: unknown): BusinessError[] {
+function rejection(e: unknown, screen: string): BusinessError[] {
   if (e instanceof ApiError) {
     try {
       const body = JSON.parse(e.body) as { errors?: BusinessError[] };
@@ -728,6 +729,7 @@ function rejection(e: unknown): BusinessError[] {
       // not a JSON body
     }
   }
+  receipt("failed", screen); // the data did not arrive (compiler plan 0048, O4)
   return [{ name: "failed", args: { reason: String(e) } }];
 }
 
@@ -776,7 +778,14 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     try {
       // A target the layout computes from the screen's parameters and me is the server's.
       const computed = b.target?.from === "expr" && !!b.target.expr?.func;
-      const r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
+      let r: Awaited<ReturnType<typeof env.api.command>>;
+      try {
+        r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
+      } catch (e) {
+        receipt("failed", env.view.screen); // the command did not arrive (compiler plan 0048, O4)
+        throw e;
+      }
+      if (r.status === "failed") receipt("failed", env.view.screen);
       if (r.status !== "accepted") {
         const fieldErrs: Record<string, string> = {};
         for (const e of r.errors ?? []) {

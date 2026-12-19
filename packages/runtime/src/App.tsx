@@ -219,6 +219,19 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
     sendReceipts(manifest?.receipts ? (batch) => api.receipts(manifest.app, batch) : null);
     return () => sendReceipts(null);
   }, [api, manifest]);
+  // A crash of the app is a receipt too (compiler plan 0048, O4): the
+  // screen it broke on, never the error's text.
+  const screenNow = useRef("app");
+  screenNow.current = route.screen || "app";
+  useEffect(() => {
+    const crash = () => receipt("crash", screenNow.current);
+    addEventListener("error", crash);
+    addEventListener("unhandledrejection", crash);
+    return () => {
+      removeEventListener("error", crash);
+      removeEventListener("unhandledrejection", crash);
+    };
+  }, []);
   // An open page outlives a new model: a screen description by an old hash
   // is gone (404), and the page rereads the manifest.
   const stale = useCallback(() => {
@@ -368,8 +381,16 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   const reread = useRef(""); // the hash the manifest was reread for
   const { api, manifest } = env0;
   const load = useCallback(() => {
-    api.data(manifest.app, name, params, after.current).then(setData, (e) => setProblem(String(e)));
+    api.data(manifest.app, name, params, after.current).then(setData, (e) => {
+      receipt("failed", name);
+      setProblem(String(e));
+    });
   }, [api, manifest.app, name, params]);
+  // The time from opening the screen to its first data (compiler plan 0048, O4).
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = performance.now();
+  }, [name]);
   const live = view ? hasLive(view.nodes) : false;
   useEffect(() => {
     if (!live) return;
@@ -406,13 +427,14 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
         stale();
         return;
       }
+      receipt("failed", name);
       setProblem(String(e));
     });
     load();
   }, [api, manifest, name, load, stale]);
   const opened = !!view && !!data;
   useEffect(() => {
-    if (opened) receipt("screen", name);
+    if (opened) receipt("screen", name, Math.round(performance.now() - openedAt.current));
   }, [opened, name]);
   if (problem) return <p data-rr="problem">{problem}</p>;
   if (!view || !data) return <p>…</p>;

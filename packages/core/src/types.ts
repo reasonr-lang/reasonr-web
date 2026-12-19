@@ -191,7 +191,10 @@ export interface Notification {
 
 /** The response to a command: as in the model API. */
 export interface CommandResult {
-  status: "accepted" | "rejected";
+  /** failed: the engine could not run it (500, 503), with error and incident. */
+  status: "accepted" | "rejected" | "failed";
+  error?: string;
+  incident?: string;
   position?: string;
   notifications?: Notification[];
   errors?: BusinessError[];

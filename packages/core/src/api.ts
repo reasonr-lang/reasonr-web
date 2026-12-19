@@ -137,6 +137,9 @@ export class Api {
 
   /** The credentials headers: the session and the user acted as. */
   private auth(headers: Record<string, string>) {
+    // Each call starts a trace the engine continues when tracing is on for
+    // it (compiler plan 0048, §4): the flags 00 leave the decision to the engine.
+    headers["traceparent"] = traceparent();
     const zone = userZone();
     if (zone) headers[zoneHeader] = zone;
     if (!this.session) return;
@@ -375,4 +378,14 @@ export interface AssistantReply {
   links?: { title: string; url: string }[];
   proposal?: AssistantProposal;
   done?: unknown;
+}
+
+/** traceparent is a W3C trace context of a new trace, not sampled: the engine decides. */
+export function traceparent(): string {
+  const hex = (n: number) => {
+    const b = new Uint8Array(n);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  };
+  return `00-${hex(16)}-${hex(8)}-00`;
 }
