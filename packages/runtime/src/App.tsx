@@ -416,24 +416,17 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   const live = view ? hasLive(view.nodes) : false;
   useEffect(() => {
     if (!live) return;
-    // A live screen streams its data: the engine sends the nodes that
-    // changed (compiler plan 0049). While the stream is down, the screen
-    // rereads its data when records change, at most once a second (plan
-    // 0027), and opens the stream again a little later.
+    // A live screen is watched over the WebSocket: the engine sends the
+    // nodes that changed (compiler plan 0049). A screen the engine does not
+    // stream rereads its data when records change, at most once a second
+    // (plan 0027).
     let streaming = false;
-    let stopStream = () => {};
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const open = () => {
-      retry = undefined;
-      stopStream = api.liveScreen(manifest.app, name, params, (d) => {
-        streaming = true;
-        setData(d);
-      }, () => {
-        streaming = false;
-        retry = setTimeout(open, liveRetry);
-      });
-    };
-    open();
+    const stopStream = api.liveScreen(manifest.app, name, params, (d) => {
+      streaming = true;
+      setData(d);
+    }, () => {
+      streaming = false;
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let latest = 0;
     const on = (e: Event) => {
@@ -451,7 +444,6 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
     return () => {
       removeEventListener(changeEvent, on);
       if (timer) clearTimeout(timer);
-      if (retry) clearTimeout(retry);
       stopStream();
     };
   }, [live, load, api, manifest.app, name, params]);
@@ -582,8 +574,6 @@ const errorShown = 8000;
 /** How long a live screen waits to reread after a change signal (ms). */
 export const liveDelay = 1000;
 
-/** How long a live screen waits to open its stream again once it is down (ms). */
-export const liveRetry = 5000;
 
 /** hasLive reports whether a screen has a node bound with live: true. */
 function hasLive(nodes: Screen["nodes"] | undefined): boolean {

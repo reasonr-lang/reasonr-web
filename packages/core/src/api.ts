@@ -2,6 +2,14 @@
 import { applyRowPatch, applyScreenPatch, parseSSE, type RowPatch, type ScreenPatch, type SSEvent } from "./live";
 import type { ActAs, CommandResult, Login, Manifest, Notification, Screen, ScreenData, Session, Value } from "./types";
 
+/** A message of a watched screen over the WebSocket (liveScreen). */
+interface WatchMessage {
+  watch: string;
+  event?: string;
+  data?: unknown;
+  status?: number;
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public body: string) {
     super(`HTTP ${status}: ${body}`);
@@ -302,23 +310,57 @@ export class Api {
   }
 
   /**
-   * liveScreen streams a live screen's data (GET /app/{app}/{screen} as an
-   * event stream, compiler plan 0049): onData gets the data, then the data
-   * each change makes, the engine sending only the nodes that changed. A
-   * stream that ends or fails calls onError. It returns the stop function.
+   * liveScreen watches a live screen (compiler plan 0049) over the
+   * notifications' WebSocket — a browser's six connections to a host would
+   * not hold a stream per screen: onData gets the data, then the data each
+   * change makes, the engine sending only the nodes that changed. A screen
+   * the engine does not stream, or a client without the WebSocket, calls
+   * onError. It returns the stop function.
    */
   liveScreen(app: string, screen: string, params: Record<string, Value>, onData: (data: ScreenData) => void, onError?: (e: unknown) => void): () => void {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
       if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
     }
+    if (!this.session || (this.actAs && !this.actAs.actor)) {
+      queueMicrotask(() => onError?.(new Error("no WebSocket")));
+      return () => {};
+    }
+    const id = "w" + ++this.watchSeq;
     let last: ScreenData | undefined;
-    return this.stream(`/app/${enc(app)}/${enc(screen)}?${q}`, (e) => {
-      if (e.event === "data") last = JSON.parse(e.data) as ScreenData;
-      else if (e.event === "patch" && last !== undefined) last = applyScreenPatch(last, JSON.parse(e.data) as ScreenPatch);
-      else return;
-      onData(last);
-    }, onError, true);
+    this.watchers.set(id, {
+      path: `/app/${enc(app)}/${enc(screen)}?${q}`,
+      on: (m) => {
+        if (m.event === "data") last = m.data as ScreenData;
+        else if (m.event === "patch" && last !== undefined) last = applyScreenPatch(last, m.data as ScreenPatch);
+        else {
+          if (m.status !== undefined) {
+            this.watchers.delete(id);
+            onError?.(new ApiError(m.status, "the screen does not stream"));
+          }
+          return;
+        }
+        onData(last);
+      },
+    });
+    this.watch(id);
+    return () => {
+      if (this.watchers.delete(id)) this.send({ unwatch: id });
+    };
+  }
+
+  private watchSeq = 0;
+  private watchers = new Map<string, { path: string; on: (m: WatchMessage) => void }>();
+  private socket?: WebSocket;
+
+  /** watch asks the engine for a watched screen's stream, once the WebSocket is open. */
+  private watch(id: string) {
+    const w = this.watchers.get(id);
+    if (w) this.send({ watch: id, path: w.path });
+  }
+
+  private send(m: object) {
+    if (this.socket?.readyState === 1) this.socket.send(JSON.stringify(m));
   }
 
   /** stream reads an event stream, each event to on, until it is stopped; ended — onError when closing says so. */
@@ -378,13 +420,18 @@ export class Api {
         return;
       }
       ws.onopen = () => {
+        this.socket = ws;
+        // The watched screens' streams: again after a reconnect, each from its data.
+        for (const id of this.watchers.keys()) this.watch(id);
         if (attempt > 0) onChange?.(last);
         attempt = 0;
       };
       ws.onmessage = (e) => {
         try {
-          const m = JSON.parse(String(e.data)) as Notification & { change?: number; types?: string[] };
-          if (typeof m.change === "number") {
+          const m = JSON.parse(String(e.data)) as Notification & { change?: number; types?: string[] } & Partial<WatchMessage>;
+          if (typeof m.watch === "string") {
+            this.watchers.get(m.watch)?.on(m as WatchMessage);
+          } else if (typeof m.change === "number") {
             last = m.change;
             onChange?.(m.change, m.types);
           } else on(m);
@@ -402,6 +449,7 @@ export class Api {
     connect();
     return () => {
       stopped = true;
+      if (this.socket === ws) this.socket = undefined;
       ws?.close();
     };
   }
