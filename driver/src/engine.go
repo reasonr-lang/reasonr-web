@@ -19,7 +19,9 @@ import (
 // A binary that links the package has reasonrd test --driver web and
 // reasonrd web install.
 func init() {
-	kind.RegisterDriver("web", &Engine{})
+	web := &Engine{}
+	kind.RegisterDriver("web", web)
+	kind.RegisterDriver("desktop", &Desktop{web: web})
 	registry.RegisterCommand("web", webCommand)
 }
 
@@ -52,10 +54,17 @@ func (e *Engine) Flags(fl *flag.FlagSet) {
 }
 
 func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string, api kind.TestAPIFactory) (kind.TestRuns, error) {
-	b, err := launch(url, e.timeout, e.headed)
+	return e.model(m, model, url, api, url, "", "web")
+}
+
+// model runs the tests in a browser at page (the engine's url, or the
+// desktop shell's in front of it), init the pages' first script.
+func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFactory, page, init, platform string) (kind.TestRuns, error) {
+	b, err := launch(page, e.timeout, e.headed)
 	if err != nil {
 		return kind.TestRuns{}, err
 	}
+	b.init = init
 	if e.record != "" {
 		if e.rec == nil {
 			e.rec = newRecorder(e.record, e.recordLang, e.recordVoice)
@@ -66,7 +75,7 @@ func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string,
 	}
 	e.browsers = append(e.browsers, b)
 	r := &places.Runner{
-		URL: url, API: api, Model: model, Schema: m.Schema(), UI: m.UI(), Platform: "web",
+		URL: page, API: api, Model: model, Schema: m.Schema(), UI: m.UI(), Platform: platform,
 		Place: e.place, Navigate: e.navigate == "path", Artifacts: e.artifacts,
 		Timeout: e.timeout, Open: b.open,
 	}

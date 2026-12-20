@@ -42,7 +42,8 @@ type Runner struct {
 	UI     *reasonr.UI     // the model's interface program
 	// Platform is the apps' platform the steps go through: "web" takes
 	// every app (a mobile app runs in the web runtime too), web apps
-	// first; "mobile" only the apps for phones, and a caller with none acts
+	// first; "mobile" only the apps for phones and "desktop" only the
+	// desktop apps (compiler plan 0053, U5), a caller with none acting
 	// through the API.
 	Platform string
 	// Place: run the steps only through this place (--place).
@@ -117,7 +118,7 @@ func (r *Runner) Uncovered() []string {
 
 // on reports whether the runner's platform runs the app.
 func (r *Runner) on(a *reasonr.UIApp) bool {
-	return r.Platform != "mobile" || slices.Contains(a.Platforms, "mobile")
+	return r.Platform == "web" || r.Platform == "" || slices.Contains(a.Platforms, r.Platform)
 }
 
 func (r *Runner) use(place string) {
@@ -186,7 +187,7 @@ func (d *Driver) system(c reasonr.Caller) bool {
 // web app, a rider's account in the Business app on the web), so the step
 // goes through the API, and the web driver goes through its place.
 func (d *Driver) elsewhere(c reasonr.Caller, ti *reasonr.TypeInfo, method int, command bool) bool {
-	if d.r.Platform != "mobile" {
+	if d.r.Platform == "web" || d.r.Platform == "" {
 		return false
 	}
 	mi := &ti.Methods[method]
@@ -288,18 +289,18 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 	// No place of the phone fits the step (the rider's trip on the screen,
 	// a work ride to withdraw): the caller does it on the web, where the
 	// web driver goes through its place.
-	if d.r.Platform == "mobile" && d.onWeb(caller, ti.Name, mi.Name, command) {
+	if d.r.Platform != "web" && d.r.Platform != "" && d.onWeb(caller, ti.Name, mi.Name, command) {
 		return api()
 	}
 	return d.unavailable(strings.Join(hidden, "; ")), nil
 }
 
-// onWeb reports whether an app not for phones the caller enters has a
-// place of the method.
+// onWeb reports whether an app not of the runner's platform (not for
+// phones, not for the desktop) the caller enters has a place of the method.
 func (d *Driver) onWeb(c reasonr.Caller, typ, method string, command bool) bool {
 	for i := range d.r.UI.Apps {
 		a := &d.r.UI.Apps[i]
-		if slices.Contains(a.Platforms, "mobile") || !d.enters(a, c) {
+		if slices.Contains(a.Platforms, d.r.Platform) || !d.enters(a, c) {
 			continue
 		}
 		for _, p := range a.Places {

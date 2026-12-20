@@ -8,3 +8,4 @@ export { Auto, webHost } from "./host";
 export { App, signInAs, type AppProps, type PortalChoice, type PortalProps, type ShellProps, type SignInProps } from "./App";
 export { actAsURL, engineSession, engineSignIn, engineSignOut, openActingAs, openSignedIn, recentActAs, testSession, type ActAs, type Session } from "./session";
 export { PhoneForm, usePhoneStep, type PhoneStep } from "./phone";
+export { desktop, desktopNotify, type ReasonrDesktop } from "./desktop";

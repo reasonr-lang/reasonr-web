@@ -134,6 +134,20 @@ describe("files", () => {
     expect((input as HTMLElement).style.display).toBe("none");
   });
 
+  it("a file dropped on the input is uploaded (compiler plan 0053, U5)", async () => {
+    const upload = vi.fn().mockResolvedValue({ file: "tok2", id: "f2", name: "photo.jpg", media: "image/jpeg", size: 3 });
+    const onChange = vi.fn();
+    const { FileInput } = primitives;
+    const { container } = show(<FileInput onChange={onChange} rr={rr("drop")} />, env({ upload }));
+    const zone = container.querySelector('[data-rr="drop"]')!;
+    const file = new File(["abc"], "photo.jpg", { type: "image/jpeg" });
+    fireEvent.dragOver(zone, { dataTransfer: { types: ["Files"], files: [file] } });
+    expect((zone as HTMLElement).style.outline).toContain("dashed");
+    fireEvent.drop(zone, { dataTransfer: { types: ["Files"], files: [file] } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("tok2"));
+    expect(upload).toHaveBeenCalledWith(file, "photo.jpg", undefined);
+  });
+
   it("several files: a new upload adds its token, a removed file leaves", async () => {
     const upload = vi.fn().mockResolvedValue({ file: "f2|application/pdf|3|b.pdf", id: "f2", name: "b.pdf", media: "application/pdf", size: 3 });
     const onChange = vi.fn();

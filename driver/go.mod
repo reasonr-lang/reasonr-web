@@ -7,6 +7,7 @@ require (
 	github.com/tycheg/reasonr-compiler v0.7.10
 	github.com/tycheg/reasonr-engine v0.7.10
 	github.com/tycheg/reasonr-engine/port v0.7.10
+	github.com/tycheg/reasonr-web/desktop v0.7.10
 )
 
 require (
@@ -14,3 +15,7 @@ require (
 	github.com/go-stack/stack v1.8.1 // indirect
 	go.mongodb.org/mongo-driver v1.17.10 // indirect
 )
+
+// The desktop shell of the same repository: its tag desktop/vX.Y.Z comes
+// with the release (reasonr-release pins the require above).
+replace github.com/tycheg/reasonr-web/desktop => ../desktop

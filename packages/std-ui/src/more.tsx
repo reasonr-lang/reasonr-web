@@ -216,8 +216,24 @@ function FileInput({ value, onChange, error, uploadFor, rr }: Any) {
       setBusy(false);
     }
   };
+  // A file dropped on the field is uploaded as a picked one (compiler plan
+  // 0053, U5: from the desktop's file manager into the desktop app too).
+  const [over, setOver] = useState(false);
+  const drop = {
+    onDragOver: (e: React.DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+      e.preventDefault();
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      void pick(e.dataTransfer.files?.[0]);
+    },
+  };
   return (
-    <Space {...rr.root} wrap>
+    <Space {...rr.root} {...drop} wrap style={over ? { outline: "2px dashed currentColor", outlineOffset: 4, borderRadius: 4 } : undefined}>
       <input ref={input} type="file" style={{ display: "none" }} onChange={(e) => void pick(e.target.files?.[0])} />
       <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
       {name && <Typography.Text>{name}</Typography.Text>}

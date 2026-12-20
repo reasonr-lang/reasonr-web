@@ -2,12 +2,13 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, BrandContext, LangContext, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
 } from "./session";
 import { PhoneForm, phonePending, usePhoneStep, type PhoneStep } from "./phone";
+import { desktopNotify } from "./desktop";
 
 export interface AppProps {
   /** Primitive implementations: the module's own over the catalog. */
@@ -257,10 +258,18 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   }, [unsay]);
   const texts = useRef<Manifest["messages"]>(undefined);
   texts.current = manifest?.messages;
+  const title = useRef("");
+  title.current = manifest?.title ?? "";
   useEffect(() => api.subscribe(
-    (n) => say({ kind: "notification", name: n.name, text: texts.current?.[(n.type ? n.type + "." : "") + n.name]?.text ?? humanize(n.name) }),
+    (n) => {
+      // The model's text with its arguments, its plurals (plan 0053, U1).
+      const text = formatMessage(texts.current?.[(n.type ? n.type + "." : "") + n.name]?.text ?? humanize(n.name), lang, n.args ?? {});
+      say({ kind: "notification", name: n.name, text });
+      // In the desktop app, the system's notification while the window is away (U5).
+      desktopNotify(title.current, text, location.pathname + location.search);
+    },
     (pos, types) => dispatchEvent(new CustomEvent<Change>(changeEvent, { detail: { position: pos, types } })),
-  ), [api, say]);
+  ), [api, say, lang]);
 
   const navigate = useCallback((screen: string, params: Record<string, Value>) => {
     const r = { app: route.app, screen, params };
