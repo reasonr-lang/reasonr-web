@@ -1,16 +1,16 @@
-// PushToken (compiler plan 0053, U4): the browser's Web Push subscription
+// DevicePushToken (compiler plan 0053, U4): the browser's Web Push subscription
 // with the manifest's key; in test mode without one, the device's token.
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
 import { primitives } from "@tycheg/reasonr-std-ui";
 
-const P = primitives.PushToken as (p: Record<string, unknown>) => React.ReactElement;
+const P = primitives.DevicePushToken as (p: Record<string, unknown>) => React.ReactElement;
 const rr = { root: {} } as never;
 const envWith = (manifest: Record<string, unknown>) =>
   ({ api: { base: "" }, manifest: { lang: "en", ...manifest }, view: { screen: "S", lang: "en" }, registry: primitives, params: {}, states: {} }) as unknown as ScreenEnv;
 
-describe("PushToken", () => {
+describe("DevicePushToken", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     Reflect.deleteProperty(navigator, "serviceWorker");

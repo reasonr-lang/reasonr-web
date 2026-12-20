@@ -416,13 +416,22 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   const live = view ? hasLive(view.nodes) : false;
   useEffect(() => {
     if (!live) return;
-    // A live screen rereads its data when records change, at most once a
-    // second (plan 0027).
+    // A live screen is watched over the WebSocket: the engine sends the
+    // nodes that changed (compiler plan 0049). A screen the engine does not
+    // stream rereads its data when records change, at most once a second
+    // (plan 0027).
+    let streaming = false;
+    const stopStream = api.liveScreen(manifest.app, name, params, (d) => {
+      streaming = true;
+      setData(d);
+    }, () => {
+      streaming = false;
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let latest = 0;
     const on = (e: Event) => {
       const c = (e as CustomEvent<Change>).detail;
-      if (!touches(c, reads.current)) return;
+      if (streaming || !touches(c, reads.current)) return;
       latest = Math.max(latest, c.position);
       if (timer) return;
       timer = setTimeout(() => {
@@ -435,8 +444,9 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
     return () => {
       removeEventListener(changeEvent, on);
       if (timer) clearTimeout(timer);
+      stopStream();
     };
-  }, [live, load]);
+  }, [live, load, api, manifest.app, name, params]);
   useEffect(() => {
     const hash = manifest.screens[name];
     if (!hash) {
@@ -563,6 +573,7 @@ const errorShown = 8000;
 
 /** How long a live screen waits to reread after a change signal (ms). */
 export const liveDelay = 1000;
+
 
 /** hasLive reports whether a screen has a node bound with live: true. */
 function hasLive(nodes: Screen["nodes"] | undefined): boolean {

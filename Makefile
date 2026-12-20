@@ -10,16 +10,17 @@ GO ?= go
 GOMODS = bundle driver
 GOPURE = desktop/shell
 
-.PHONY: all check web web-check fmt-check vet lint test install publish
+.PHONY: all check web web-check fmt-check vet lint test install publish api-diff
 
 all: check
 
 check: web-check fmt-check vet lint test
 
-# The type check, the conformance suite, the built-in bundle in
-# bundle/src/dist (reasonrd embeds it).
+# The type check, the packages' API reports (etc/*.api.md, compiler plan
+# 0056: npm run api -- --local writes them), the conformance suite, the
+# built-in bundle in bundle/src/dist (reasonrd embeds it).
 web:
-	npm ci && npm run typecheck && npm test && npm run build
+	npm ci && npm run typecheck && npm run api && npm test && npm run build
 
 # The committed build matches the sources (CI).
 web-check: web
@@ -44,3 +45,8 @@ install:
 # The npm packages to npmjs.com (an account that owns the @tycheg scope).
 publish:
 	npm publish -w packages/runtime -w packages/std-ui -w packages/vite
+
+# The Go API changes since the last release (compiler plan 0056, F3): an
+# incompatible one fails unless a commit says why (Breaks-API: <why>).
+api-diff:
+	ci/api-diff.sh bundle desktop driver

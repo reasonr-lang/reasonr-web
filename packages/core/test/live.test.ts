@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRowPatch, parseSSE } from "../src/live";
+import { applyRowPatch, applyScreenPatch, parseSSE } from "../src/live";
 
 describe("live row patches (plan 0049)", () => {
   it("a list: changed and new rows, rows that left, a moved order", () => {
@@ -22,5 +22,29 @@ describe("live row patches (plan 0049)", () => {
     const two = parseSSE(one.rest + ':"id"}\n\n');
     expect(two.events).toEqual([{ event: "patch", data: '{"key":"id"}' }]);
     expect(two.rest).toBe("");
+  });
+
+  it("a live screen's patch: a node's rows and visibility, a node whole, a node gone", () => {
+    const prev = {
+      position: "1",
+      nodes: {
+        "1": { data: [{ jobId: "a", n: 1 }, { jobId: "b", n: 1 }], rows: { "4": [true, true] } },
+        "2": { data: { total: 1 } },
+        "3": { data: "x" },
+      },
+    };
+    const next = applyScreenPatch(prev, {
+      position: "2",
+      nodes: {
+        "1": { rows: { key: "jobId", upsert: [{ jobId: "b", n: 2 }], remove: ["a"] }, visible: { "4": [false] } },
+        "2": { state: { data: { total: 2 } } },
+        "3": { state: null },
+      },
+    });
+    expect(next).toEqual({
+      position: "2",
+      nodes: { "1": { data: [{ jobId: "b", n: 2 }], rows: { "4": [false] } }, "2": { data: { total: 2 } } },
+    });
+    expect(prev.nodes["3"]).toEqual({ data: "x" }); // the data before stays as it was
   });
 });

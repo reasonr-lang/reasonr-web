@@ -13,7 +13,7 @@ export {
 export { drivenByTest, receipt, sendReceipts, type Receipt } from "./receipts";
 export { detectLang, deviceLang, dir, formatMessage, formatValue, humanize, LangContext, languages, locale, permissionLabel, pickLang, saveLang, savedLang, setServedTexts, translate, useLang, useT, type Lang, type LangState } from "./i18n";
 export { randomUUID } from "./uuid";
-export { applyRowPatch, parseSSE, type RowPatch, type SSEvent } from "./live";
+export { applyRowPatch, applyScreenPatch, parseSSE, type RowPatch, type ScreenPatch, type SSEvent } from "./live";
 export type * from "./types";
 export { BrandContext, useBrand } from "./brand";
 export { deviceToken, pushSubscription } from "./push";

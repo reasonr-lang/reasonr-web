@@ -1,0 +1,9 @@
+{
+  "extends": "../../api-extractor.base.json",
+  "projectFolder": "../..",
+  "mainEntryPointFilePath": "<projectFolder>/.api/dts/packages/core/src/index.d.ts",
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "reasonr-core.api.md"
+  }
+}

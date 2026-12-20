@@ -125,7 +125,7 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
+      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang, texts: { signOut: "Abmelden" } } : {}) }; // the engine serves the runtime's texts in the app's language
       if (beacon)
         m.nodes = [...m.nodes, { id: 99, kind: "primitive", primitive: "Beacon", params: [{ name: "ping", provided: ["place"], command: {
           type: "Ordering.Staff", method: "Ping", command: true, target: { name: "staff", type: "Ordering.Staff.Id", from: "me" },
@@ -389,6 +389,43 @@ describe("web runtime", () => {
     } finally {
       liveOrders = false;
       vi.useRealTimers();
+    }
+  });
+  it("watches a live screen over the WebSocket: its data, then the rows that changed", async () => {
+    liveOrders = true;
+    const rows = data["Ordering.AdminOrders"] as { nodes: Record<string, { data: { items: Record<string, unknown>[] } }> };
+    const row = rows.nodes["3"].data.items[0];
+    const patch = { position: "12", nodes: { "3": { rows: { key: "orderId", upsert: [{ ...row, status: "completed" }], remove: [] }, visible: { "11": [true] } } } };
+    const watched: string[] = [];
+    class FakeSocket {
+      readyState = 0;
+      onopen?: () => void;
+      onmessage?: (e: { data: string }) => void;
+      onclose?: () => void;
+      constructor() {
+        setTimeout(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(text: string) {
+        const m = JSON.parse(text) as { watch?: string; path?: string };
+        if (!m.watch) return;
+        watched.push(m.path ?? "");
+        const say = (x: object) => setTimeout(() => this.onmessage?.({ data: JSON.stringify({ watch: m.watch, ...x }) }));
+        say({ event: "data", data: rows });
+        say({ event: "patch", data: patch });
+      }
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", FakeSocket);
+    try {
+      open("/ui/Admin/Ordering.AdminOrders");
+      await waitFor(() => expect(rr(`item:Admin.AdminOrders:Order.List:${o1}`)?.textContent).toMatch(/completed/i));
+      expect(watched[0]).toMatch(/^\/app\/Admin\/Ordering\.AdminOrders\?/);
+    } finally {
+      liveOrders = false;
+      vi.unstubAllGlobals();
     }
   });
   it("a refused argument reads as its field and the rule", async () => {
