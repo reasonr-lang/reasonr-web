@@ -2,10 +2,18 @@
 // scheme, chosen by the user or the system, a compact density on wide
 // screens and a comfortable one on phones, the catalog's language.
 import { ConfigProvider, theme as antTheme } from "antd";
+import arEG from "antd/locale/ar_EG";
 import deDE from "antd/locale/de_DE";
 import enUS from "antd/locale/en_US";
+import esES from "antd/locale/es_ES";
+import frFR from "antd/locale/fr_FR";
+import heIL from "antd/locale/he_IL";
+import ruRU from "antd/locale/ru_RU";
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useLang } from "@tycheg/reasonr-runtime";
+import { dir, useLang } from "@tycheg/reasonr-runtime";
+
+/** The catalog's own words by language: its date pickers, its empty states. */
+const antLocales: Record<string, typeof enUS> = { ar: arEG, de: deDE, en: enUS, es: esES, fr: frFR, he: heIL, ru: ruRU };
 
 export type Mode = "light" | "dark" | "system";
 
@@ -103,7 +111,8 @@ export function UiProvider({ brand, children }: { brand?: Brand; children: React
   return (
     <ThemeContext.Provider value={state}>
       <ConfigProvider
-        locale={lang === "de" ? deDE : enUS}
+        locale={antLocales[lang.split("-")[0]] ?? enUS}
+        direction={dir(lang)}
         theme={theme}
       >
         {children}
