@@ -2,7 +2,7 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, languages, savedLang, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, LangContext, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -164,7 +164,8 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const [msgs, setMsgs] = useState<(Msg & { id: number })[]>([]);
   const msgSeq = useRef(0);
   const [lang, setLangState] = useState<Lang>(detectLang);
-  const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
+  const [langs, setLangs] = useState<readonly string[] | undefined>();
+  const langState = useMemo(() => ({ lang, languages: langs, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang, langs]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
@@ -185,12 +186,22 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
       oidcCallback(login.oidc).then((s) => s && (saveSession(s), setSession(s)), (e) => setProblem(String(e)));
     }
   }, [login, session]);
-  // An app in a language the person did not choose answers in its own base
-  // language (a Russian app for an English browser): its runtime speaks it too.
+  // The app's languages (plan 0053, U1): the person's choice or the
+  // browser's among them, else the app's base language (a Russian app for
+  // an English browser), its runtime's texts from the manifest, the page's
+  // direction by the language.
   useEffect(() => {
-    const l = manifest?.lang as Lang | undefined;
-    if (l && l !== lang && (languages as readonly string[]).includes(l) && !savedLang()) setLangState(l);
+    if (!manifest) return;
+    setServedTexts(manifest.lang, manifest.texts);
+    const available = manifest.languages ?? [manifest.lang];
+    setLangs(available);
+    const l = available.includes(lang) ? lang : pickLang(available, manifest.lang);
+    if (l !== lang && (!savedLang() || !available.includes(savedLang()!))) setLangState(l);
   }, [manifest, lang]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dir(lang);
+  }, [lang]);
   useEffect(() => {
     const pop = () => setRoute(parseRoute());
     addEventListener("popstate", pop);
@@ -204,8 +215,8 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
       setProblem(
         e instanceof ApiError && e.status === 403
           ? api.actAs
-            ? translate(lang, "noActAs", { who: api.actAs.label, app: route.app, why: e.body.trim() })
-            : translate(lang, "noAccess", { app: route.app })
+            ? translate(lang, "noActAs", { who: api.actAs.label, appName: route.app, why: e.body.trim() })
+            : translate(lang, "noAccess", { appName: route.app })
           : String(e),
       ),
     );
@@ -418,7 +429,7 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   useEffect(() => {
     const hash = manifest.screens[name];
     if (!hash) {
-      setProblem(translate(lang, "noScreen", { screen: name }));
+      setProblem(translate(lang, "noScreen", { screenName: name }));
       return;
     }
     api.screen(manifest.app, name, hash).then(setView, (e) => {

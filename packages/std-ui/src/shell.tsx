@@ -3,11 +3,19 @@
 // messages as toasts.
 import { Button, Dropdown, Layout, Typography, theme as antTheme } from "antd";
 import { type ReactNode } from "react";
-import { languages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
+import { languages as runtimeLanguages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
 import { MenuMode } from "./menu";
 import { UiProvider, usePhone, useTheme, type Mode } from "./theme";
 
-const langNames: Record<string, string> = { en: "English", de: "Deutsch" };
+/** langName is a language by its own name: Deutsch, العربية. */
+function langName(l: string): string {
+  try {
+    const n = new Intl.DisplayNames([l], { type: "language" }).of(l);
+    return n ? n.charAt(0).toLocaleUpperCase(l) + n.slice(1) : l;
+  } catch {
+    return l;
+  }
+}
 
 /** Shell is the standard app shell inside the theme. */
 export function Shell(props: ShellProps) {
@@ -22,11 +30,11 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   const phone = usePhone();
   const { token } = antTheme.useToken();
   const t = useT();
-  const { lang, setLang } = useLang();
+  const { lang, setLang, languages = runtimeLanguages } = useLang();
   const { mode, setMode } = useTheme();
   const userMenu = {
     items: [
-      { key: "lang", label: t("language"), children: languages.map((l) => ({ key: "lang:" + l, label: langNames[l] ?? l, disabled: l === lang })) },
+      ...(languages.length > 1 ? [{ key: "lang", label: t("language"), children: languages.map((l) => ({ key: "lang:" + l, label: langName(l), disabled: l === lang })) }] : []),
       { key: "theme", label: t("theme"), children: (["light", "dark", "system"] as Mode[]).map((m) => ({ key: "theme:" + m, label: t(m), disabled: m === mode })) },
       { type: "divider" as const },
       { key: "logout", label: t("signOut") },

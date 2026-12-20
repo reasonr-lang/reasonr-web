@@ -137,6 +137,10 @@ export interface Manifest {
   features?: string[];
   /** The visibility of the app's layout nodes for the user: access and if conditions. */
   states?: Record<string, NodeState>;
+  /** The languages the model has texts in, its base language first (plan 0053, U1). */
+  languages?: string[];
+  /** The runtime's own texts in the manifest's language, by name. */
+  texts?: Record<string, string>;
   /** The tile source of Map primitives (plan 0033); absent — the runtime's default. */
   map?: MapTiles;
   /** The model's permissions and groups, for PermissionTree (plan 0029). */

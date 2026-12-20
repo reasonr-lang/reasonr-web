@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
-import { formatValue, humanize, useLang, useT } from "./i18n";
+import { formatMessage, formatValue, humanize, useLang, useT } from "./i18n";
 import { randomUUID } from "./uuid";
 import { receipt } from "./receipts";
 
@@ -744,14 +744,12 @@ function message(env: ScreenEnv, e: BusinessError | Notification, t: (key: strin
   const model = env.view.messages?.[key]?.text ?? env.manifest.messages?.[key]?.text;
   const builtin = t("error." + e.name);
   const text = model ?? (builtin !== "error." + e.name ? builtin : humanize(e.name));
-  return text.replace(/\{(\w+)\}/g, (_, p: string) => {
-    const v = e.args?.[p];
-    if (v === undefined) return `{${p}}`;
-    if (model !== undefined) return String(v);
-    // A built-in error's arguments are names: a rule, a machine, a state.
-    if (p === "rule") return t("rule." + String(v));
-    return ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v);
-  });
+  const args: Record<string, Value> = { ...(e.args ?? {}) };
+  // A built-in error's arguments are names: a rule (its text is why), a
+  // machine, a state.
+  if (model === undefined && args.rule !== undefined) args.why = t("rule." + String(args.rule));
+  return formatMessage(text, env.view.lang ?? env.manifest.lang, args, (p, v) =>
+    model === undefined && ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v));
 }
 
 function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
