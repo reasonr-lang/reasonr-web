@@ -2,7 +2,7 @@
   "name": "reasonr-web",
   "private": true,
   "type": "module",
-  "description": "The ReasonR web runtime and the standard primitive catalog (RFC §22)",
+  "description": "The ReasonR web runtime and the standard primitive catalog (RFC \u00a722)",
   "workspaces": [
     "packages/core",
     "packages/runtime",
@@ -13,9 +13,11 @@
   "scripts": {
     "build": "npm run build -w app",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api": "node scripts/api.mjs"
   },
   "devDependencies": {
+    "@microsoft/api-extractor": "^7.61.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
