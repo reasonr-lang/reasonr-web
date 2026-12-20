@@ -86,6 +86,9 @@ const texts: Record<string, Record<string, string>> = {
     "error.unavailable": "{system} is unavailable: try again later",
     signedOut: "Signed out",
     nothingYet: "Nothing yet",
+    pushReady: "This device gets notifications",
+    pushAsking: "Asking the device…",
+    pushRefused: "The device gives no notifications: {why}",
   },
   de: {
     signIn: "Anmelden",
@@ -155,6 +158,9 @@ const texts: Record<string, Record<string, string>> = {
     "error.unavailable": "{system} ist nicht erreichbar: versuchen Sie es später",
     signedOut: "Abgemeldet",
     nothingYet: "Noch nichts",
+    pushReady: "Dieses Gerät erhält Benachrichtigungen",
+    pushAsking: "Das Gerät wird gefragt…",
+    pushRefused: "Das Gerät erhält keine Benachrichtigungen: {why}",
   },  ru: {
     signIn: "Войти",
     signOut: "Выйти",
@@ -223,6 +229,9 @@ const texts: Record<string, Record<string, string>> = {
     "error.unavailable": "{system} недоступна: попробуйте позже",
     signedOut: "Вы вышли",
     nothingYet: "Пока ничего",
+    pushReady: "Это устройство получает уведомления",
+    pushAsking: "Спрашиваем устройство…",
+    pushRefused: "Устройство не получает уведомления: {why}",
   },
 };
 

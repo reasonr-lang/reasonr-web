@@ -2,7 +2,7 @@
 // countdowns, numbers, charts, timelines and files.
 import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { fileToken, useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
+import { deviceToken, fileToken, pushSubscription, translate, useLabel, useLang, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
 
@@ -288,6 +288,42 @@ function PhoneInput({ value, onChange, error, rr }: Any) {
 }
 
 /**
+ * PushToken is the device's token for notifications (compiler plan 0053,
+ * U4): the browser's Web Push subscription with the engine's key, else in
+ * test mode a token the device keeps. An untouched field asks the device;
+ * one emptied on purpose stays empty.
+ */
+function PushToken({ value, onChange, error, rr }: Any) {
+  const { manifest } = useScreen();
+  const { lang } = useLang();
+  const t = useT();
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (value !== undefined && value !== null) return;
+    let stopped = false;
+    pushSubscription(manifest.pushKey ?? "")
+      .catch((e: unknown) => {
+        setProblem(translate(lang, "pushRefused", { why: String(e) }));
+        return null;
+      })
+      .then((sub) => {
+        if (!stopped && (sub || manifest.test)) onChange(sub ?? deviceToken());
+        else if (!stopped && !sub) setProblem((p) => p || translate(lang, "pushRefused", { why: "no Web Push" }));
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [value, onChange, manifest.pushKey, manifest.test, lang]);
+  return (
+    <Flex {...rr.root} vertical gap={4}>
+      <Typography.Text type="secondary">{value ? t("pushReady") : t("pushAsking")}</Typography.Text>
+      {problem && <Typography.Text type="warning">{problem}</Typography.Text>}
+      {error && <Typography.Text type="danger">{String(error)}</Typography.Text>}
+    </Flex>
+  );
+}
+
+/**
  * SuggestInput is a text input with suggestions from a query or an external
  * system's query (plan 0026): a chosen suggestion sets its key, and typed
  * text stays the value when nothing is chosen.
@@ -315,4 +351,4 @@ function SuggestInput(p: Any) {
 }
 
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, SuggestInput };
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, PushToken, SuggestInput };

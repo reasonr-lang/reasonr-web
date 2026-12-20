@@ -143,6 +143,8 @@ export interface Manifest {
   texts?: Record<string, string>;
   /** The brand the engine gives the tenant's app (plan 0053, U3). */
   theme?: Theme;
+  /** The VAPID public key the browser subscribes to Web Push with (U4). */
+  pushKey?: string;
   /** The tile source of Map primitives (plan 0033); absent — the runtime's default. */
   map?: MapTiles;
   /** The model's permissions and groups, for PermissionTree (plan 0029). */
