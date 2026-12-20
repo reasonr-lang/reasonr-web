@@ -2,7 +2,7 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, LangContext, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, BrandContext, LangContext, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -319,6 +319,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const Shell = shell ?? DefaultShell;
   return (
     <LangContext.Provider value={langState}>
+      <BrandContext.Provider value={manifest.theme}>
       {acting}
       <Shell
         title={manifest.title}
@@ -329,6 +330,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
       {login?.assistant && <AssistantChat api={api} />}
+      </BrandContext.Provider>
     </LangContext.Provider>
   );
 }

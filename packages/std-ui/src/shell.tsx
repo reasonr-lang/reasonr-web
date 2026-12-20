@@ -3,7 +3,7 @@
 // messages as toasts.
 import { Button, Dropdown, Layout, Typography, theme as antTheme } from "antd";
 import { type ReactNode } from "react";
-import { languages as runtimeLanguages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
+import { languages as runtimeLanguages, useBrand, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
 import { MenuMode } from "./menu";
 import { UiProvider, usePhone, useTheme, type Mode } from "./theme";
 
@@ -31,6 +31,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   const { token } = antTheme.useToken();
   const t = useT();
   const { lang, setLang, languages = runtimeLanguages } = useLang();
+  const logo = useBrand()?.logo;
   const { mode, setMode } = useTheme();
   const userMenu = {
     items: [
@@ -52,6 +53,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
         display: "flex", alignItems: "center", gap: 12, padding: phone ? "0 12px" : "0 24px", position: "sticky", top: 0, zIndex: 10,
       }}
     >
+      {phone && logo && <img src={logo} alt="" data-rr="shell:logo" style={{ height: 28 }} />}
       {phone && <Typography.Text strong style={{ flex: 1 }} ellipsis>{title}</Typography.Text>}
       {!phone && <span style={{ flex: 1 }} />}
       <Dropdown menu={userMenu} trigger={["click"]}>
@@ -88,6 +90,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
       {page}
       {!phone && (
         <Layout.Sider theme="light" width={232} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
+          {logo && <img src={logo} alt="" data-rr="shell:logo" style={{ height: 32, margin: "20px 24px 0", display: "block" }} />}
           <Typography.Title level={5} style={{ padding: "20px 24px 4px", margin: 0 }}>{title}</Typography.Title>
           {menu}
         </Layout.Sider>

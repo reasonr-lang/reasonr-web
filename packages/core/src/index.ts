@@ -15,3 +15,4 @@ export { detectLang, deviceLang, dir, formatMessage, formatValue, humanize, Lang
 export { randomUUID } from "./uuid";
 export { applyRowPatch, parseSSE, type RowPatch, type SSEvent } from "./live";
 export type * from "./types";
+export { BrandContext, useBrand } from "./brand";
