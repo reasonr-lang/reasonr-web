@@ -7,8 +7,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
-import { formatValue, humanize, useLang, useT } from "./i18n";
+import { formatMessage, formatValue, humanize, useLang, useT } from "./i18n";
 import { randomUUID } from "./uuid";
+import { receipt } from "./receipts";
 
 /** An element of a part or of a primitive's children: a caption and a node. */
 export interface Item {
@@ -185,6 +186,8 @@ function baseType(t: string) {
 /** A command form or query filters: input values by path. */
 export interface Form {
   place: string;
+  /** The command a form calls, Type.Method: a file input uploads for its parameter (plan 0049). */
+  method?: string;
   values: Record<string, Value>;
   set(path: string[], v: Value): void;
   error(path: string[]): string | undefined;
@@ -491,6 +494,7 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       value={value}
       onChange={(v: Value) => form?.set(path, v)}
       error={form?.error(path)}
+      uploadFor={form?.method && path.length === 1 ? `${form.method}.${path[0]}` : undefined}
       type={n.fieldType}
       caption={n.label}
       rr={{ ...rr, root: rr.input(n.field ?? "") }}
@@ -587,7 +591,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       }
       setErrors(r.errors as BusinessError[] | undefined);
     } catch (e) {
-      setErrors(rejection(e));
+      setErrors(rejection(e, env.view.screen));
     } finally {
       setLoading(false);
     }
@@ -642,7 +646,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       await host.save(f.blob, f.name);
       setErrors(undefined);
     } catch (e) {
-      setErrors(rejection(e));
+      setErrors(rejection(e, env.view.screen));
     } finally {
       setLoading(false);
     }
@@ -696,6 +700,7 @@ function useForm(n: Node, s: Scope, filters: boolean): FormState {
   const ref = useRef<FormState>(null as unknown as FormState);
   const form: FormState = {
     place: n.place ?? "",
+    method: n.bind?.command ? `${n.bind.type}.${n.bind.method}` : undefined,
     values,
     errors,
     setErrors,
@@ -719,7 +724,7 @@ function useForm(n: Node, s: Scope, filters: boolean): FormState {
 
 // rejection is the errors of a refused request: those its body names, or
 // one with the failure's text.
-function rejection(e: unknown): BusinessError[] {
+function rejection(e: unknown, screen: string): BusinessError[] {
   if (e instanceof ApiError) {
     try {
       const body = JSON.parse(e.body) as { errors?: BusinessError[] };
@@ -728,6 +733,7 @@ function rejection(e: unknown): BusinessError[] {
       // not a JSON body
     }
   }
+  receipt("failed", screen); // the data did not arrive (compiler plan 0048, O4)
   return [{ name: "failed", args: { reason: String(e) } }];
 }
 
@@ -738,14 +744,12 @@ function message(env: ScreenEnv, e: BusinessError | Notification, t: (key: strin
   const model = env.view.messages?.[key]?.text ?? env.manifest.messages?.[key]?.text;
   const builtin = t("error." + e.name);
   const text = model ?? (builtin !== "error." + e.name ? builtin : humanize(e.name));
-  return text.replace(/\{(\w+)\}/g, (_, p: string) => {
-    const v = e.args?.[p];
-    if (v === undefined) return `{${p}}`;
-    if (model !== undefined) return String(v);
-    // A built-in error's arguments are names: a rule, a machine, a state.
-    if (p === "rule") return t("rule." + String(v));
-    return ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v);
-  });
+  const args: Record<string, Value> = { ...(e.args ?? {}) };
+  // A built-in error's arguments are names: a rule (its text is why), a
+  // machine, a state.
+  if (model === undefined && args.rule !== undefined) args.why = t("rule." + String(args.rule));
+  return formatMessage(text, env.view.lang ?? env.manifest.lang, args, (p, v) =>
+    model === undefined && ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v));
 }
 
 function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
@@ -776,7 +780,14 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     try {
       // A target the layout computes from the screen's parameters and me is the server's.
       const computed = b.target?.from === "expr" && !!b.target.expr?.func;
-      const r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
+      let r: Awaited<ReturnType<typeof env.api.command>>;
+      try {
+        r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
+      } catch (e) {
+        receipt("failed", env.view.screen); // the command did not arrive (compiler plan 0048, O4)
+        throw e;
+      }
+      if (r.status === "failed") receipt("failed", env.view.screen);
       if (r.status !== "accepted") {
         const fieldErrs: Record<string, string> = {};
         for (const e of r.errors ?? []) {

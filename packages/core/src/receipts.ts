@@ -1,15 +1,23 @@
 // UI receipts (pilot plan F16): what reached the user — an error or a
-// notification shown, a screen opened. The UI test runner reads them in the
+// notification shown, a screen opened with its time to the first data, a
+// screen's data or a command that failed to arrive, a crash of the app
+// (compiler plan 0048, O4). The UI test runner reads them in the
 // page (globalThis.__reasonr.receipts) to check that the user got what the
 // engine sent; an app whose manifest asks for them also sends them to the
 // engine in batches (POST /app/{App}/_receipts), for metrics now and
 // product analytics later.
 
-/** A receipt: its kind, the name of what was shown and when. */
+/**
+ * A receipt: its kind, the name of what was shown and when; a screen's
+ * receipt has its time from opening to the first data (ms). failed names
+ * the screen whose data or command did not arrive; crash — the screen the
+ * app broke on ("app" outside a screen). Never a value the user entered.
+ */
 export interface Receipt {
-  kind: "error" | "notification" | "screen";
+  kind: "error" | "notification" | "screen" | "failed" | "crash";
   name: string;
   at: number;
+  ms?: number;
 }
 
 type Hooks = { inputs: Record<string, unknown>; receipts?: Receipt[] };
@@ -24,8 +32,8 @@ let queue: Receipt[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** receipt records that something reached the user. */
-export function receipt(kind: Receipt["kind"], name: string): void {
-  const r: Receipt = { kind, name, at: Date.now() };
+export function receipt(kind: Receipt["kind"], name: string, ms?: number): void {
+  const r: Receipt = ms === undefined ? { kind, name, at: Date.now() } : { kind, name, at: Date.now(), ms };
   (hooks().receipts ??= []).push(r);
   if (!sink) return;
   queue.push(r);

@@ -11,6 +11,9 @@ export {
   type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type Sorting,
 } from "./screen";
 export { drivenByTest, receipt, sendReceipts, type Receipt } from "./receipts";
-export { detectLang, formatValue, humanize, LangContext, languages, locale, permissionLabel, saveLang, savedLang, translate, useLang, useT, type Lang, type LangState } from "./i18n";
+export { detectLang, deviceLang, dir, formatMessage, formatValue, humanize, LangContext, languages, locale, permissionLabel, pickLang, saveLang, savedLang, setServedTexts, translate, useLang, useT, type Lang, type LangState } from "./i18n";
 export { randomUUID } from "./uuid";
+export { applyRowPatch, parseSSE, type RowPatch, type SSEvent } from "./live";
 export type * from "./types";
+export { BrandContext, useBrand } from "./brand";
+export { deviceToken, pushSubscription } from "./push";

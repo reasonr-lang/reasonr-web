@@ -121,7 +121,7 @@ function OpenAs(p: Any) {
   const app = String(p.inApp);
   return (
     <AButton {...p.rr.root} onClick={() => openActingAs(api.base, app, String(id), who)}>
-      {t("openAs").replace("{app}", app).replace("{who}", who)} ↗
+      {t("openAs").replace("{appName}", app).replace("{who}", who)} ↗
     </AButton>
   );
 }

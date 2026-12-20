@@ -2,12 +2,13 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, LangContext, ScreenView, detectLang, humanize, languages, savedLang, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
 } from "./session";
 import { PhoneForm, phonePending, usePhoneStep, type PhoneStep } from "./phone";
+import { desktopNotify } from "./desktop";
 
 export interface AppProps {
   /** Primitive implementations: the module's own over the catalog. */
@@ -164,7 +165,8 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const [msgs, setMsgs] = useState<(Msg & { id: number })[]>([]);
   const msgSeq = useRef(0);
   const [lang, setLangState] = useState<Lang>(detectLang);
-  const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
+  const [langs, setLangs] = useState<readonly string[] | undefined>();
+  const langState = useMemo(() => ({ lang, languages: langs, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang, langs]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
@@ -185,12 +187,22 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
       oidcCallback(login.oidc).then((s) => s && (saveSession(s), setSession(s)), (e) => setProblem(String(e)));
     }
   }, [login, session]);
-  // An app in a language the person did not choose answers in its own base
-  // language (a Russian app for an English browser): its runtime speaks it too.
+  // The app's languages (plan 0053, U1): the person's choice or the
+  // browser's among them, else the app's base language (a Russian app for
+  // an English browser), its runtime's texts from the manifest, the page's
+  // direction by the language.
   useEffect(() => {
-    const l = manifest?.lang as Lang | undefined;
-    if (l && l !== lang && (languages as readonly string[]).includes(l) && !savedLang()) setLangState(l);
+    if (!manifest) return;
+    setServedTexts(manifest.lang, manifest.texts);
+    const available = manifest.languages ?? [manifest.lang];
+    setLangs(available);
+    const l = available.includes(lang) ? lang : pickLang(available, manifest.lang);
+    if (l !== lang && (!savedLang() || !available.includes(savedLang()!))) setLangState(l);
   }, [manifest, lang]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dir(lang);
+  }, [lang]);
   useEffect(() => {
     const pop = () => setRoute(parseRoute());
     addEventListener("popstate", pop);
@@ -204,8 +216,8 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
       setProblem(
         e instanceof ApiError && e.status === 403
           ? api.actAs
-            ? translate(lang, "noActAs", { who: api.actAs.label, app: route.app, why: e.body.trim() })
-            : translate(lang, "noAccess", { app: route.app })
+            ? translate(lang, "noActAs", { who: api.actAs.label, appName: route.app, why: e.body.trim() })
+            : translate(lang, "noAccess", { appName: route.app })
           : String(e),
       ),
     );
@@ -219,6 +231,19 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
     sendReceipts(manifest?.receipts ? (batch) => api.receipts(manifest.app, batch) : null);
     return () => sendReceipts(null);
   }, [api, manifest]);
+  // A crash of the app is a receipt too (compiler plan 0048, O4): the
+  // screen it broke on, never the error's text.
+  const screenNow = useRef("app");
+  screenNow.current = route.screen || "app";
+  useEffect(() => {
+    const crash = () => receipt("crash", screenNow.current);
+    addEventListener("error", crash);
+    addEventListener("unhandledrejection", crash);
+    return () => {
+      removeEventListener("error", crash);
+      removeEventListener("unhandledrejection", crash);
+    };
+  }, []);
   // An open page outlives a new model: a screen description by an old hash
   // is gone (404), and the page rereads the manifest.
   const stale = useCallback(() => {
@@ -233,10 +258,18 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   }, [unsay]);
   const texts = useRef<Manifest["messages"]>(undefined);
   texts.current = manifest?.messages;
+  const title = useRef("");
+  title.current = manifest?.title ?? "";
   useEffect(() => api.subscribe(
-    (n) => say({ kind: "notification", name: n.name, text: texts.current?.[(n.type ? n.type + "." : "") + n.name]?.text ?? humanize(n.name) }),
+    (n) => {
+      // The model's text with its arguments, its plurals (plan 0053, U1).
+      const text = formatMessage(texts.current?.[(n.type ? n.type + "." : "") + n.name]?.text ?? humanize(n.name), lang, n.args ?? {});
+      say({ kind: "notification", name: n.name, text });
+      // In the desktop app, the system's notification while the window is away (U5).
+      desktopNotify(title.current, text, location.pathname + location.search);
+    },
     (pos, types) => dispatchEvent(new CustomEvent<Change>(changeEvent, { detail: { position: pos, types } })),
-  ), [api, say]);
+  ), [api, say, lang]);
 
   const navigate = useCallback((screen: string, params: Record<string, Value>) => {
     const r = { app: route.app, screen, params };
@@ -295,6 +328,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const Shell = shell ?? DefaultShell;
   return (
     <LangContext.Provider value={langState}>
+      <BrandContext.Provider value={manifest.theme}>
       {acting}
       <Shell
         title={manifest.title}
@@ -305,6 +339,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
       {login?.assistant && <AssistantChat api={api} />}
+      </BrandContext.Provider>
     </LangContext.Provider>
   );
 }
@@ -368,8 +403,16 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   const reread = useRef(""); // the hash the manifest was reread for
   const { api, manifest } = env0;
   const load = useCallback(() => {
-    api.data(manifest.app, name, params, after.current).then(setData, (e) => setProblem(String(e)));
+    api.data(manifest.app, name, params, after.current).then(setData, (e) => {
+      receipt("failed", name);
+      setProblem(String(e));
+    });
   }, [api, manifest.app, name, params]);
+  // The time from opening the screen to its first data (compiler plan 0048, O4).
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = performance.now();
+  }, [name]);
   const live = view ? hasLive(view.nodes) : false;
   useEffect(() => {
     if (!live) return;
@@ -397,7 +440,7 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
   useEffect(() => {
     const hash = manifest.screens[name];
     if (!hash) {
-      setProblem(translate(lang, "noScreen", { screen: name }));
+      setProblem(translate(lang, "noScreen", { screenName: name }));
       return;
     }
     api.screen(manifest.app, name, hash).then(setView, (e) => {
@@ -406,13 +449,14 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
         stale();
         return;
       }
+      receipt("failed", name);
       setProblem(String(e));
     });
     load();
   }, [api, manifest, name, load, stale]);
   const opened = !!view && !!data;
   useEffect(() => {
-    if (opened) receipt("screen", name);
+    if (opened) receipt("screen", name, Math.round(performance.now() - openedAt.current));
   }, [opened, name]);
   if (problem) return <p data-rr="problem">{problem}</p>;
   if (!view || !data) return <p>…</p>;

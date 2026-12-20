@@ -3,11 +3,19 @@
 // messages as toasts.
 import { Button, Dropdown, Layout, Typography, theme as antTheme } from "antd";
 import { type ReactNode } from "react";
-import { languages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
+import { languages as runtimeLanguages, useBrand, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
 import { MenuMode } from "./menu";
 import { UiProvider, usePhone, useTheme, type Mode } from "./theme";
 
-const langNames: Record<string, string> = { en: "English", de: "Deutsch" };
+/** langName is a language by its own name: Deutsch, العربية. */
+function langName(l: string): string {
+  try {
+    const n = new Intl.DisplayNames([l], { type: "language" }).of(l);
+    return n ? n.charAt(0).toLocaleUpperCase(l) + n.slice(1) : l;
+  } catch {
+    return l;
+  }
+}
 
 /** Shell is the standard app shell inside the theme. */
 export function Shell(props: ShellProps) {
@@ -22,11 +30,12 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   const phone = usePhone();
   const { token } = antTheme.useToken();
   const t = useT();
-  const { lang, setLang } = useLang();
+  const { lang, setLang, languages = runtimeLanguages } = useLang();
+  const logo = useBrand()?.logo;
   const { mode, setMode } = useTheme();
   const userMenu = {
     items: [
-      { key: "lang", label: t("language"), children: languages.map((l) => ({ key: "lang:" + l, label: langNames[l] ?? l, disabled: l === lang })) },
+      ...(languages.length > 1 ? [{ key: "lang", label: t("language"), children: languages.map((l) => ({ key: "lang:" + l, label: langName(l), disabled: l === lang })) }] : []),
       { key: "theme", label: t("theme"), children: (["light", "dark", "system"] as Mode[]).map((m) => ({ key: "theme:" + m, label: t(m), disabled: m === mode })) },
       { type: "divider" as const },
       { key: "logout", label: t("signOut") },
@@ -44,6 +53,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
         display: "flex", alignItems: "center", gap: 12, padding: phone ? "0 12px" : "0 24px", position: "sticky", top: 0, zIndex: 10,
       }}
     >
+      {phone && logo && <img src={logo} alt="" data-rr="shell:logo" style={{ height: 28 }} />}
       {phone && <Typography.Text strong style={{ flex: 1 }} ellipsis>{title}</Typography.Text>}
       {!phone && <span style={{ flex: 1 }} />}
       <Dropdown menu={userMenu} trigger={["click"]}>
@@ -80,6 +90,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
       {page}
       {!phone && (
         <Layout.Sider theme="light" width={232} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
+          {logo && <img src={logo} alt="" data-rr="shell:logo" style={{ height: 32, margin: "20px 24px 0", display: "block" }} />}
           <Typography.Title level={5} style={{ padding: "20px 24px 4px", margin: 0 }}>{title}</Typography.Title>
           {menu}
         </Layout.Sider>

@@ -137,6 +137,14 @@ export interface Manifest {
   features?: string[];
   /** The visibility of the app's layout nodes for the user: access and if conditions. */
   states?: Record<string, NodeState>;
+  /** The languages the model has texts in, its base language first (plan 0053, U1). */
+  languages?: string[];
+  /** The runtime's own texts in the manifest's language, by name. */
+  texts?: Record<string, string>;
+  /** The brand the engine gives the tenant's app (plan 0053, U3). */
+  theme?: Theme;
+  /** The VAPID public key the browser subscribes to Web Push with (U4). */
+  pushKey?: string;
   /** The tile source of Map primitives (plan 0033); absent — the runtime's default. */
   map?: MapTiles;
   /** The model's permissions and groups, for PermissionTree (plan 0029). */
@@ -191,7 +199,10 @@ export interface Notification {
 
 /** The response to a command: as in the model API. */
 export interface CommandResult {
-  status: "accepted" | "rejected";
+  /** failed: the engine could not run it (500, 503), with error and incident. */
+  status: "accepted" | "rejected" | "failed";
+  error?: string;
+  incident?: string;
   position?: string;
   notifications?: Notification[];
   errors?: BusinessError[];
@@ -246,4 +257,19 @@ export interface ActAs {
   label: string;
   /** The actor type, once the manifest names it: the WebSocket needs it. */
   actor?: string;
+}
+
+/**
+ * Theme is a brand (compiler plan 0053, U3): colour tokens (primary,
+ * background, surface, text, muted, danger, success, warning, line),
+ * font, radius and density (compact or comfortable); dark overrides the
+ * colours in the dark theme; a logo; a map style.
+ */
+export interface Theme {
+  name: string;
+  tokens: Record<string, string>;
+  dark?: Record<string, string>;
+  logo?: string;
+  mapStyle?: string;
+  mapStyleDark?: string;
 }

@@ -2,10 +2,18 @@
 // scheme, chosen by the user or the system, a compact density on wide
 // screens and a comfortable one on phones, the catalog's language.
 import { ConfigProvider, theme as antTheme } from "antd";
+import arEG from "antd/locale/ar_EG";
 import deDE from "antd/locale/de_DE";
 import enUS from "antd/locale/en_US";
+import esES from "antd/locale/es_ES";
+import frFR from "antd/locale/fr_FR";
+import heIL from "antd/locale/he_IL";
+import ruRU from "antd/locale/ru_RU";
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useLang } from "@tycheg/reasonr-runtime";
+import { dir, useBrand, useLang } from "@tycheg/reasonr-runtime";
+
+/** The catalog's own words by language: its date pickers, its empty states. */
+const antLocales: Record<string, typeof enUS> = { ar: arEG, de: deDE, en: enUS, es: esES, fr: frFR, he: heIL, ru: ruRU };
 
 export type Mode = "light" | "dark" | "system";
 
@@ -93,17 +101,36 @@ export function UiProvider({ brand, children }: { brand?: Brand; children: React
       setModeState(m);
     },
   }), [mode, dark]);
-  const primary = brand?.primary ?? "#2f6fed";
-  // The same tokens keep the same object: new ones restyle the whole catalog.
-  const theme = useMemo(() => ({
-    algorithm: [dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm, ...(wide ? [antTheme.compactAlgorithm] : [])],
-    cssVar: {},
-    token: { colorPrimary: primary, borderRadius: 8, fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif", motion: !still },
-  }), [dark, wide, primary, still]);
+  // The tenant's brand (compiler plan 0053, U3): the manifest's tokens as
+  // Ant Design's, its dark colours in the dark theme.
+  const served = useBrand();
+  const theme = useMemo(() => {
+    const tokens = { ...served?.tokens, ...(dark ? served?.dark : {}) };
+    const compact = tokens.density ? tokens.density === "compact" : wide;
+    return {
+      algorithm: [dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm, ...(compact ? [antTheme.compactAlgorithm] : [])],
+      cssVar: {},
+      token: {
+        colorPrimary: brand?.primary ?? tokens.primary ?? "#2f6fed",
+        borderRadius: tokens.radius !== undefined ? Number(tokens.radius) : 8,
+        fontFamily: tokens.font ? `${tokens.font}, system-ui, sans-serif` : "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
+        motion: !still,
+        ...(tokens.background && { colorBgLayout: tokens.background }),
+        ...(tokens.surface && { colorBgContainer: tokens.surface, colorBgElevated: tokens.surface }),
+        ...(tokens.text && { colorText: tokens.text }),
+        ...(tokens.muted && { colorTextSecondary: tokens.muted }),
+        ...(tokens.danger && { colorError: tokens.danger }),
+        ...(tokens.success && { colorSuccess: tokens.success }),
+        ...(tokens.warning && { colorWarning: tokens.warning }),
+        ...(tokens.line && { colorBorder: tokens.line }),
+      },
+    };
+  }, [dark, wide, brand?.primary, still, served]);
   return (
     <ThemeContext.Provider value={state}>
       <ConfigProvider
-        locale={lang === "de" ? deDE : enUS}
+        locale={antLocales[lang.split("-")[0]] ?? enUS}
+        direction={dir(lang)}
         theme={theme}
       >
         {children}

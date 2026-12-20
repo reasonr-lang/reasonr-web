@@ -2,7 +2,7 @@
 // countdowns, numbers, charts, timelines and files.
 import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { fileToken, useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
+import { deviceToken, fileToken, pushSubscription, translate, useLabel, useLang, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
 
@@ -195,7 +195,7 @@ function Gallery({ value, rr }: Any) {
   );
 }
 
-function FileInput({ value, onChange, error, rr }: Any) {
+function FileInput({ value, onChange, error, uploadFor, rr }: Any) {
   const { api } = useScreen();
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -207,7 +207,7 @@ function FileInput({ value, onChange, error, rr }: Any) {
     setBusy(true);
     setFailed(undefined);
     try {
-      const up = await api.upload(file, file.name);
+      const up = await api.upload(file, file.name, uploadFor);
       setName(up.name);
       onChange(up.file);
     } catch (e) {
@@ -216,8 +216,24 @@ function FileInput({ value, onChange, error, rr }: Any) {
       setBusy(false);
     }
   };
+  // A file dropped on the field is uploaded as a picked one (compiler plan
+  // 0053, U5: from the desktop's file manager into the desktop app too).
+  const [over, setOver] = useState(false);
+  const drop = {
+    onDragOver: (e: React.DragEvent) => {
+      if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+      e.preventDefault();
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      void pick(e.dataTransfer.files?.[0]);
+    },
+  };
   return (
-    <Space {...rr.root} wrap>
+    <Space {...rr.root} {...drop} wrap style={over ? { outline: "2px dashed currentColor", outlineOffset: 4, borderRadius: 4 } : undefined}>
       <input ref={input} type="file" style={{ display: "none" }} onChange={(e) => void pick(e.target.files?.[0])} />
       <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
       {name && <Typography.Text>{name}</Typography.Text>}
@@ -239,7 +255,7 @@ export function fileOf(v: unknown): FileValue | null {
  * FilesInput uploads several files: images show as thumbnails, other files
  * as links; each may be removed. The value is the files' tokens.
  */
-function FilesInput({ value, onChange, error, rr }: Any) {
+function FilesInput({ value, onChange, error, uploadFor, rr }: Any) {
   const { api } = useScreen();
   const t = useT();
   const input = useRef<HTMLInputElement>(null);
@@ -252,7 +268,7 @@ function FilesInput({ value, onChange, error, rr }: Any) {
     setFailed(undefined);
     try {
       const added: string[] = [];
-      for (const file of Array.from(list)) added.push((await api.upload(file, file.name)).file);
+      for (const file of Array.from(list)) added.push((await api.upload(file, file.name, uploadFor)).file);
       onChange([...files.map(fileToken), ...added]);
     } catch (e) {
       setFailed(String((e as Error).message ?? e));
@@ -288,6 +304,42 @@ function PhoneInput({ value, onChange, error, rr }: Any) {
 }
 
 /**
+ * PushToken is the device's token for notifications (compiler plan 0053,
+ * U4): the browser's Web Push subscription with the engine's key, else in
+ * test mode a token the device keeps. An untouched field asks the device;
+ * one emptied on purpose stays empty.
+ */
+function PushToken({ value, onChange, error, rr }: Any) {
+  const { manifest } = useScreen();
+  const { lang } = useLang();
+  const t = useT();
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    if (value !== undefined && value !== null) return;
+    let stopped = false;
+    pushSubscription(manifest.pushKey ?? "")
+      .catch((e: unknown) => {
+        setProblem(translate(lang, "pushRefused", { why: String(e) }));
+        return null;
+      })
+      .then((sub) => {
+        if (!stopped && (sub || manifest.test)) onChange(sub ?? deviceToken());
+        else if (!stopped && !sub) setProblem((p) => p || translate(lang, "pushRefused", { why: "no Web Push" }));
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [value, onChange, manifest.pushKey, manifest.test, lang]);
+  return (
+    <Flex {...rr.root} vertical gap={4}>
+      <Typography.Text type="secondary">{value ? t("pushReady") : t("pushAsking")}</Typography.Text>
+      {problem && <Typography.Text type="warning">{problem}</Typography.Text>}
+      {error && <Typography.Text type="danger">{String(error)}</Typography.Text>}
+    </Flex>
+  );
+}
+
+/**
  * SuggestInput is a text input with suggestions from a query or an external
  * system's query (plan 0026): a chosen suggestion sets its key, and typed
  * text stays the value when nothing is chosen.
@@ -315,4 +367,4 @@ function SuggestInput(p: Any) {
 }
 
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, SuggestInput };
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, PushToken, SuggestInput };

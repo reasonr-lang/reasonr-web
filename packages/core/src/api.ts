@@ -1,4 +1,5 @@
 // The client of the app API (adapters/http/appapi; RFC §22).
+import { applyRowPatch, parseSSE, type RowPatch } from "./live";
 import type { ActAs, CommandResult, Login, Manifest, Notification, Screen, ScreenData, Session, Value } from "./types";
 
 export class ApiError extends Error {
@@ -137,6 +138,9 @@ export class Api {
 
   /** The credentials headers: the session and the user acted as. */
   private auth(headers: Record<string, string>) {
+    // Each call starts a trace the engine continues when tracing is on for
+    // it (compiler plan 0048, §4): the flags 00 leave the decision to the engine.
+    headers["traceparent"] = traceparent();
     const zone = userZone();
     if (zone) headers[zoneHeader] = zone;
     if (!this.session) return;
@@ -251,11 +255,14 @@ export class Api {
   /**
    * upload stores a file for a command argument of type file (plan 0028) and
    * returns its token, which the argument takes, with what the engine stored.
+   * target, Type.Method.param, is the parameter it is for: the engine checks
+   * its @file limits on upload (plan 0049).
    */
-  async upload(file: Blob, name: string): Promise<UploadedFile> {
+  async upload(file: Blob, name: string, target?: string): Promise<UploadedFile> {
     const headers: Record<string, string> = { "Content-Type": file.type || "application/octet-stream" };
     this.auth(headers);
-    const resp = await fetch(`${this.base}/api/files?name=${enc(name)}`, { method: "POST", headers, body: file });
+    const forParam = target ? `&for=${enc(target)}` : "";
+    const resp = await fetch(`${this.base}/api/files?name=${enc(name)}${forParam}`, { method: "POST", headers, body: file });
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as UploadedFile;
@@ -272,6 +279,46 @@ export class Api {
     const resp = await fetch(this.base + url, { headers });
     if (!resp.ok) throw new ApiError(resp.status, await resp.text());
     return resp.blob();
+  }
+
+  /**
+   * live streams a query (GET /api/{Type}/{Query}, compiler plans 0027,
+   * 0049): onResult gets its result, then each change; a list or a page
+   * comes as row patches the stream applies. It returns the stop function.
+   */
+  live<T = unknown>(type: string, query: string, args: Record<string, Value>, onResult: (result: T) => void, onError?: (e: unknown) => void): () => void {
+    const q = new URLSearchParams({ diffs: "rows" });
+    for (const [k, v] of Object.entries(args)) {
+      if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    }
+    const headers: Record<string, string> = { Accept: "text/event-stream" };
+    this.auth(headers);
+    const stop = new AbortController();
+    void (async () => {
+      try {
+        const resp = await fetch(`${this.base}/api/${enc(type)}/${enc(query)}?${q}`, { headers, signal: stop.signal });
+        if (!resp.ok || !resp.body) throw new ApiError(resp.status, await resp.text());
+        const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        let last: T | undefined;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          const { events, rest } = parseSSE(buffer + value);
+          buffer = rest;
+          for (const e of events) {
+            if (e.event === "result") last = JSON.parse(e.data) as T;
+            else if (e.event === "patch" && last !== undefined) last = applyRowPatch(last, JSON.parse(e.data) as RowPatch);
+            else if (e.event === "error") throw new ApiError(422, e.data);
+            else continue;
+            onResult(last as T);
+          }
+        }
+      } catch (e) {
+        if (!stop.signal.aborted) onError?.(e);
+      }
+    })();
+    return () => stop.abort();
   }
 
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */
@@ -375,4 +422,14 @@ export interface AssistantReply {
   links?: { title: string; url: string }[];
   proposal?: AssistantProposal;
   done?: unknown;
+}
+
+/** traceparent is a W3C trace context of a new trace, not sampled: the engine decides. */
+export function traceparent(): string {
+  const hex = (n: number) => {
+    const b = new Uint8Array(n);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  };
+  return `00-${hex(16)}-${hex(8)}-00`;
 }

@@ -33,6 +33,9 @@ type browser struct {
 	// browser's language ("" — its own).
 	video  string
 	locale string
+	// init runs in each page before the app's scripts: the desktop shell's
+	// bridge under --driver desktop.
+	init string
 }
 
 func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
@@ -76,7 +79,7 @@ func (b *browser) open(_ context.Context, s places.Session) (places.Page, error)
 	session, _ := json.Marshal(s)
 	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
 		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");" +
-			"window.__reasonr = { inputs: {}, driven: true };")}); err != nil {
+			"window.__reasonr = { inputs: {}, driven: true };" + b.init)}); err != nil {
 		bctx.Close()
 		return nil, err
 	}

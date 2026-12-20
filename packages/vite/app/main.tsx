@@ -41,3 +41,10 @@ if (import.meta.env.DEV && location.pathname.startsWith("/ui/_primitives")) {
     ),
   );
 }
+
+// An installable app (compiler plan 0053, U4): the service worker caches
+// the shell and shows the push notifications; the engine gives each app
+// its own web manifest (/ui/{App}/manifest.webmanifest).
+if (!import.meta.env.DEV && "serviceWorker" in navigator && location.protocol !== "file:") {
+  void navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+}
