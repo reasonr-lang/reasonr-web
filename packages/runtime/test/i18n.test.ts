@@ -1,6 +1,7 @@
 // Languages and formats (plan 0033, §3).
 import { describe, expect, it } from "vitest";
 import { detectLang, formatValue, saveLang } from "@tycheg/reasonr-runtime";
+import { setServedTexts } from "@tycheg/reasonr-core";
 
 describe("formatValue", () => {
   it("formats money by the language", () => {
@@ -19,6 +20,8 @@ describe("formatValue", () => {
   it("formats numbers, booleans and the rest", () => {
     expect(formatValue("decimal", "1234.25", "de")).toBe("1.234,25");
     expect(formatValue("int", 12000, "en")).toBe("12000");
+    expect(formatValue("bool", true, "de")).toBe("Yes"); // English until a manifest brings German
+    setServedTexts("de", { yes: "Ja" });
     expect(formatValue("bool", true, "de")).toBe("Ja");
     expect(formatValue("Permission", "Organization.Employee.UpdateContacts", "en")).toBe("Employee: Update contacts");
     expect(formatValue("string", "Austin", "de")).toBe("Austin");

@@ -125,7 +125,7 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang } : {}) };
+      const m: any = { ...manifest, states: appStates, receipts: receiptsOn, ...(manifestLang ? { lang: manifestLang, texts: { signOut: "Abmelden" } } : {}) }; // the engine serves the runtime's texts in the app's language
       if (beacon)
         m.nodes = [...m.nodes, { id: 99, kind: "primitive", primitive: "Beacon", params: [{ name: "ping", provided: ["place"], command: {
           type: "Ordering.Staff", method: "Ping", command: true, target: { name: "staff", type: "Ordering.Staff.Id", from: "me" },

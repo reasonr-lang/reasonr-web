@@ -304,12 +304,12 @@ function PhoneInput({ value, onChange, error, rr }: Any) {
 }
 
 /**
- * PushToken is the device's token for notifications (compiler plan 0053,
+ * DevicePushToken is the device's token for notifications (compiler plan 0053,
  * U4): the browser's Web Push subscription with the engine's key, else in
  * test mode a token the device keeps. An untouched field asks the device;
  * one emptied on purpose stays empty.
  */
-function PushToken({ value, onChange, error, rr }: Any) {
+function DevicePushToken({ value, onChange, error, rr }: Any) {
   const { manifest } = useScreen();
   const { lang } = useLang();
   const t = useT();
@@ -367,4 +367,4 @@ function SuggestInput(p: Any) {
 }
 
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, PushToken, SuggestInput };
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, DevicePushToken, SuggestInput };
