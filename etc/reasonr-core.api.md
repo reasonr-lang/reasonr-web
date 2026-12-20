@@ -43,6 +43,7 @@ export class Api {
     // (undocumented)
     lang?: string | undefined;
     live<T = unknown>(type: string, query: string, args: Record<string, Value>, onResult: (result: T) => void, onError?: (e: unknown) => void): () => void;
+    liveScreen(app: string, screen: string, params: Record<string, Value>, onData: (data: ScreenData) => void, onError?: (e: unknown) => void): () => void;
     // (undocumented)
     login(): Promise<Login>;
     // (undocumented)
@@ -78,6 +79,9 @@ export class ApiError extends Error {
 
 // @public
 export function applyRowPatch<T>(prev: T, patch: RowPatch): T;
+
+// @public
+export function applyScreenPatch(prev: ScreenData, patch: ScreenPatch): ScreenData;
 
 // @public (undocumented)
 export interface Arg {
@@ -751,6 +755,18 @@ export interface ScreenEnv {
     states: Record<string, NodeState>;
     // (undocumented)
     view: Screen_2;
+}
+
+// @public
+export interface ScreenPatch {
+    // (undocumented)
+    nodes: Record<string, {
+        rows?: RowPatch;
+        visible?: Record<string, boolean[]>;
+        state?: NodeState | null;
+    }>;
+    // (undocumented)
+    position?: string;
 }
 
 // @public (undocumented)

@@ -1,3 +1,5 @@
+import type { NodeState, ScreenData, Value } from "./types";
+
 /**
  * Live queries with row diffs (compiler plan 0049): the engine streams a
  * query's result and, with diffs=rows, then patches of its rows — the new
@@ -62,4 +64,28 @@ export function parseSSE(buffer: string): { events: SSEvent[]; rest: string } {
     if (data.length > 0) events.push({ event, data: data.join("\n") });
   }
   return { events, rest };
+}
+
+/**
+ * A patch of a live screen (GET /app/{app}/{screen} as an event stream):
+ * the nodes that changed — their rows as a row patch with the rows'
+ * visibility of their nodes whole, or their state whole (null — gone).
+ */
+export interface ScreenPatch {
+  position?: string;
+  nodes: Record<string, { rows?: RowPatch; visible?: Record<string, boolean[]>; state?: NodeState | null }>;
+}
+
+/** applyScreenPatch applies a live screen's patch to its data. */
+export function applyScreenPatch(prev: ScreenData, patch: ScreenPatch): ScreenData {
+  const nodes = { ...prev.nodes };
+  for (const [k, p] of Object.entries(patch.nodes)) {
+    if (p.rows) {
+      const node = nodes[k];
+      if (!node) continue;
+      nodes[k] = { ...node, data: applyRowPatch(node.data, p.rows) as Value, rows: p.visible ?? node.rows };
+    } else if (p.state === null) delete nodes[k];
+    else if (p.state) nodes[k] = p.state;
+  }
+  return { ...prev, position: patch.position ?? prev.position, nodes };
 }

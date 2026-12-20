@@ -1,5 +1,5 @@
 // The client of the app API (adapters/http/appapi; RFC §22).
-import { applyRowPatch, parseSSE, type RowPatch } from "./live";
+import { applyRowPatch, applyScreenPatch, parseSSE, type RowPatch, type ScreenPatch, type SSEvent } from "./live";
 import type { ActAs, CommandResult, Login, Manifest, Notification, Screen, ScreenData, Session, Value } from "./types";
 
 export class ApiError extends Error {
@@ -291,28 +291,58 @@ export class Api {
     for (const [k, v] of Object.entries(args)) {
       if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
     }
+    let last: T | undefined;
+    return this.stream(`/api/${enc(type)}/${enc(query)}?${q}`, (e) => {
+      if (e.event === "result") last = JSON.parse(e.data) as T;
+      else if (e.event === "patch" && last !== undefined) last = applyRowPatch(last, JSON.parse(e.data) as RowPatch);
+      else if (e.event === "error") throw new ApiError(422, e.data);
+      else return;
+      onResult(last as T);
+    }, onError);
+  }
+
+  /**
+   * liveScreen streams a live screen's data (GET /app/{app}/{screen} as an
+   * event stream, compiler plan 0049): onData gets the data, then the data
+   * each change makes, the engine sending only the nodes that changed. A
+   * stream that ends or fails calls onError. It returns the stop function.
+   */
+  liveScreen(app: string, screen: string, params: Record<string, Value>, onData: (data: ScreenData) => void, onError?: (e: unknown) => void): () => void {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null) q.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    }
+    let last: ScreenData | undefined;
+    return this.stream(`/app/${enc(app)}/${enc(screen)}?${q}`, (e) => {
+      if (e.event === "data") last = JSON.parse(e.data) as ScreenData;
+      else if (e.event === "patch" && last !== undefined) last = applyScreenPatch(last, JSON.parse(e.data) as ScreenPatch);
+      else return;
+      onData(last);
+    }, onError, true);
+  }
+
+  /** stream reads an event stream, each event to on, until it is stopped; ended — onError when closing says so. */
+  private stream(path: string, on: (e: SSEvent) => void, onError?: (e: unknown) => void, endIsError = false): () => void {
     const headers: Record<string, string> = { Accept: "text/event-stream" };
     this.auth(headers);
+    if (this.lang) headers["Accept-Language"] = this.lang;
     const stop = new AbortController();
     void (async () => {
       try {
-        const resp = await fetch(`${this.base}/api/${enc(type)}/${enc(query)}?${q}`, { headers, signal: stop.signal });
+        const resp = await fetch(this.base + path, { headers, signal: stop.signal });
+        this.seen(resp);
         if (!resp.ok || !resp.body) throw new ApiError(resp.status, await resp.text());
         const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
-        let last: T | undefined;
         for (;;) {
           const { value, done } = await reader.read();
-          if (done) return;
+          if (done) {
+            if (endIsError) throw new Error("the stream ended");
+            return;
+          }
           const { events, rest } = parseSSE(buffer + value);
           buffer = rest;
-          for (const e of events) {
-            if (e.event === "result") last = JSON.parse(e.data) as T;
-            else if (e.event === "patch" && last !== undefined) last = applyRowPatch(last, JSON.parse(e.data) as RowPatch);
-            else if (e.event === "error") throw new ApiError(422, e.data);
-            else continue;
-            onResult(last as T);
-          }
+          for (const e of events) on(e);
         }
       } catch (e) {
         if (!stop.signal.aborted) onError?.(e);

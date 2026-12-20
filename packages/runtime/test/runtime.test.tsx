@@ -18,6 +18,7 @@ const details = { orderId: o1, status: "searching", orderRoute: { from: { lat: 5
 type Call = { method: string; url: string; body?: unknown; auth?: string };
 let calls: Call[] = [];
 let liveOrders = false;
+let liveStream = ""; // the live screen's event stream; "" — none
 let sortedOrders = false;
 let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
@@ -144,6 +145,8 @@ beforeEach(() => {
     if (exported && url.searchParams.get("format"))
       return Promise.resolve(new Response("orderId,status\n", { headers: { "Content-Type": "text/csv", "Content-Disposition": 'attachment; filename="List.csv"' } }));
     const name = p.split("/")[3];
+    if (liveStream && name === "Ordering.AdminOrders" && new Headers(init?.headers).get("Accept") === "text/event-stream")
+      return Promise.resolve(new Response(liveStream, { headers: { "Content-Type": "text/event-stream" } }));
     if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
     return respond({ error: "none" }, 404);
   });
@@ -389,6 +392,21 @@ describe("web runtime", () => {
     } finally {
       liveOrders = false;
       vi.useRealTimers();
+    }
+  });
+  it("applies a live screen's stream: its data, then the rows that changed", async () => {
+    liveOrders = true;
+    const rows = data["Ordering.AdminOrders"] as { nodes: Record<string, { data: { items: Record<string, unknown>[] } }> };
+    const row = rows.nodes["3"].data.items[0];
+    const patch = { position: "12", nodes: { "3": { rows: { key: "orderId", upsert: [{ ...row, status: "completed" }], remove: [] }, visible: { "11": [true] } } } };
+    liveStream = `event: data\ndata: ${JSON.stringify(rows)}\n\nevent: patch\ndata: ${JSON.stringify(patch)}\n\n`;
+    try {
+      open("/ui/Admin/Ordering.AdminOrders");
+      await waitFor(() => expect(rr(`item:Admin.AdminOrders:Order.List:${o1}`)?.textContent).toMatch(/completed/i));
+      expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders") && c.url.includes("after=12"))).toBe(false);
+    } finally {
+      liveOrders = false;
+      liveStream = "";
     }
   });
   it("a refused argument reads as its field and the rule", async () => {
