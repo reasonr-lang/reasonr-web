@@ -75,11 +75,11 @@ func TestShell(t *testing.T) {
 		t.Errorf("offline: %v", offline)
 	}
 	for link, want := range map[string]string{
-		"reasonr-office://Dispatch.Job?jobId=j1":       "/ui/Office/Dispatch.Job?jobId=j1",
-		"reasonr-office://":                            "/ui/Office/",
-		engine.URL + "/ui/Office/Dispatch.Jobs?x=1":    "/ui/Office/Dispatch.Jobs?x=1",
-		"https://elsewhere.example/ui/Office/":         "",
-		"reasonr-office://Dispatch.Job/../../etc/x":    "",
+		"reasonr-office://Dispatch.Job?jobId=j1":    "/ui/Office/Dispatch.Job?jobId=j1",
+		"reasonr-office://":                         "/ui/Office/",
+		engine.URL + "/ui/Office/Dispatch.Jobs?x=1": "/ui/Office/Dispatch.Jobs?x=1",
+		"https://elsewhere.example/ui/Office/":      "",
+		"reasonr-office://Dispatch.Job/../../etc/x": "",
 	} {
 		if got := s.DeepLink(link); got != want {
 			t.Errorf("%s: %q, want %q", link, got, want)
