@@ -1,5 +1,7 @@
 # ReasonR web
 
+[![CI](https://github.com/reasonr-lang/reasonr-web/actions/workflows/ci.yml/badge.svg)](https://github.com/reasonr-lang/reasonr-web/actions/workflows/ci.yml) [![tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Freasonr-lang%2Freasonr-site%2Fstatus%2Freasonr-web%2Ftests.json)](https://reasonr.dev/status/) [![release](https://img.shields.io/github/v/tag/reasonr-lang/reasonr-web?filter=v*&label=release)](https://github.com/reasonr-lang/reasonr-web/tags) [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 The web interface of ReasonR models: the React runtime that runs the screen descriptions the engine serves, the standard primitive catalog on Ant Design, the `reasonr-ui` build tool for a platform's own primitives, and the `web` test driver that runs acceptance tests through the UI in a browser.
 
 ## Layout
