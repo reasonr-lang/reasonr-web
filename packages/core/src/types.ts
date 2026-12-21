@@ -81,7 +81,35 @@ export interface Node {
   back?: boolean;
   if?: Expr;
   place?: string;
+  /** What the help mode tells of the node (@hint, compiler plan 0059). */
+  hint?: string;
   children?: Node[];
+}
+
+/** A tour of the app (compiler plan 0059): steps over its screens. */
+export interface Tour {
+  name: string;
+  title?: string;
+  app: string;
+  roles?: string[];
+  /** It starts on the person's first visit of the app. */
+  first?: boolean;
+  /** It starts when this flag is on for the person: what is new. */
+  feature?: string;
+  demo?: string;
+  steps: TourStep[];
+}
+
+/** A step: its screen, the node it points at (a place or a field), its text. */
+export interface TourStep {
+  screen: string;
+  node?: number;
+  place?: string;
+  field?: string;
+  text: string;
+  /** It waits for the person to call the place's command, then says then. */
+  do?: boolean;
+  then?: string;
 }
 
 export interface TypeView {
@@ -152,6 +180,8 @@ export interface Manifest {
   permissionGroups?: { name: string; permissions: string[]; title?: string }[];
   /** The scopes a role may grant, for ScopeInput. */
   scopes?: string[];
+  /** The app's tours (compiler plan 0059). */
+  tours?: Tour[];
 }
 
 /** A raster tile source: a URL template with {z}, {x} and {y}, and its attribution. */

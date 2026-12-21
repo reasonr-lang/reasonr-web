@@ -2,6 +2,7 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
+import { Tours } from "./tours";
 import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
@@ -339,6 +340,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
       {login?.assistant && <AssistantChat api={api} />}
+      <Tours manifest={manifest} user={actAs ? actAs.id : (session.me ?? session.label ?? "")} screen={screen ?? ""} navigate={(s) => navigate(s, {})} />
       </BrandContext.Provider>
     </LangContext.Provider>
   );

@@ -228,6 +228,19 @@ export interface ChatEntry extends AssistantMessage {
 }
 
 // @public
+export interface CommandDone {
+    // (undocumented)
+    app: string;
+    // (undocumented)
+    node: number;
+    // (undocumented)
+    screen: string;
+}
+
+// @public
+export const commandEvent = "reasonr:command";
+
+// @public
 export interface CommandResult {
     // (undocumented)
     error?: string;
@@ -455,6 +468,7 @@ export interface Manifest {
     theme?: Theme;
     // (undocumented)
     title: string;
+    tours?: Tour[];
     // (undocumented)
     types?: Record<string, TypeView>;
     // (undocumented)
@@ -506,6 +520,7 @@ interface Node_2 {
     field?: string;
     // (undocumented)
     fieldType?: string;
+    hint?: string;
     // (undocumented)
     id: number;
     // (undocumented)
@@ -979,6 +994,41 @@ export interface Theme {
 
 // @public
 export function tokens<T>(v: T): T;
+
+// @public
+export interface Tour {
+    // (undocumented)
+    app: string;
+    // (undocumented)
+    demo?: string;
+    feature?: string;
+    first?: boolean;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    roles?: string[];
+    // (undocumented)
+    steps: TourStep[];
+    // (undocumented)
+    title?: string;
+}
+
+// @public
+export interface TourStep {
+    do?: boolean;
+    // (undocumented)
+    field?: string;
+    // (undocumented)
+    node?: number;
+    // (undocumented)
+    place?: string;
+    // (undocumented)
+    screen: string;
+    // (undocumented)
+    text: string;
+    // (undocumented)
+    then?: string;
+}
 
 // @public (undocumented)
 export interface Transition {

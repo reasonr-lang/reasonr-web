@@ -280,7 +280,8 @@ export function inputId(label: string): string {
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
   return {
-    root: place && n.place ? attrs(env, "place:" + place) : {},
+    // A node's @hint goes on its root for the help mode (compiler plan 0059).
+    root: { ...(place && n.place ? attrs(env, "place:" + place) : {}), ...(n.hint ? { "data-rr-hint": n.hint } : {}) },
     submit: attrs(env, "submit:" + place),
     open: attrs(env, "open:" + place),
     more: attrs(env, "more:" + place),

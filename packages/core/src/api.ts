@@ -232,11 +232,17 @@ export class Api {
     const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
     this.seen(resp);
     const text = await resp.text();
+    let result: CommandResult;
     try {
-      return JSON.parse(text) as CommandResult;
+      result = JSON.parse(text) as CommandResult;
     } catch {
       throw new ApiError(resp.status, text);
     }
+    if (result.status === "accepted" && typeof dispatchEvent === "function") {
+      // A tour's step that waits for the person hears of it (compiler plan 0059).
+      dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: { app, screen, node } }));
+    }
+    return result;
   }
 
   /**
@@ -510,4 +516,14 @@ export function traceparent(): string {
     return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   };
   return `00-${hex(16)}-${hex(8)}-00`;
+}
+
+/** commandEvent is the window event of a place's command accepted (compiler plan 0059). */
+export const commandEvent = "reasonr:command";
+
+/** CommandDone is a place's command accepted: its screen and node. */
+export interface CommandDone {
+  app: string;
+  screen: string;
+  node: number;
 }
