@@ -1,7 +1,7 @@
 // Languages and formats (plan 0033, §3).
 import { describe, expect, it } from "vitest";
-import { detectLang, formatValue, saveLang } from "@tycheg/reasonr-runtime";
-import { setServedTexts } from "@tycheg/reasonr-core";
+import { detectLang, formatValue, saveLang } from "@reasonr/runtime";
+import { setServedTexts } from "@reasonr/core";
 
 describe("formatValue", () => {
   it("formats money by the language", () => {

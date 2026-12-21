@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
 import { Tours } from "./tours";
-import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@reasonr/core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -21,7 +21,7 @@ export interface AppProps {
   /** The sign-in screen by the IdP; a button by default. */
   signIn?: ComponentType<SignInProps>;
   /**
-   * The sign-in portal (the authentication module's @tycheg/reasonr-auth-web):
+   * The sign-in portal (the authentication module's @reasonr/auth-web):
    * choosing an app, an actor type, a role and a person, where the engine
    * offers it; a bare "sign in as" form without it.
    */

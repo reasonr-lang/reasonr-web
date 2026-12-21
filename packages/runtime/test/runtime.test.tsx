@@ -5,8 +5,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, type Item } from "@tycheg/reasonr-runtime";
-import { primitives, Shell } from "@tycheg/reasonr-std-ui";
+import { App, type Item } from "@reasonr/runtime";
+import { primitives, Shell } from "@reasonr/std-ui";
 import manifest from "./fixtures/admin.manifest.json";
 import orderView from "./fixtures/admin.order.json";
 import ordersView from "./fixtures/admin.orders.json";

@@ -1,7 +1,7 @@
-// The virtual modules of the @tycheg/reasonr-vite plugin.
+// The virtual modules of the @reasonr/vite plugin.
 declare module "virtual:reasonr/primitives" {
   /** The platform's own primitive implementations: primitive name → component. */
-  const primitives: import("@tycheg/reasonr-runtime").Registry;
+  const primitives: import("@reasonr/runtime").Registry;
   export default primitives;
 }
 
@@ -17,9 +17,9 @@ declare module "virtual:reasonr/catalogs" {
     string,
     () => Promise<{
       default: {
-        primitives: import("@tycheg/reasonr-runtime").Registry;
-        Shell?: import("react").ComponentType<import("@tycheg/reasonr-runtime").ShellProps>;
-        SignIn?: import("react").ComponentType<import("@tycheg/reasonr-runtime").SignInProps>;
+        primitives: import("@reasonr/runtime").Registry;
+        Shell?: import("react").ComponentType<import("@reasonr/runtime").ShellProps>;
+        SignIn?: import("react").ComponentType<import("@reasonr/runtime").SignInProps>;
       };
     }>
   >;

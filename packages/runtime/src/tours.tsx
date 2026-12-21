@@ -4,7 +4,7 @@
 // points at, a step that acts waits for the person's command. The help
 // mode marks every node with a hint; a click shows it.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commandEvent, receipt, type CommandDone, type Manifest, type Tour } from "@tycheg/reasonr-core";
+import { commandEvent, receipt, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
 
 /** The tours a person finished or skipped, by app: kept in the browser. */
 interface Progress {

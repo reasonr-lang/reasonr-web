@@ -3,7 +3,7 @@
 // the engine texted; a right code goes on to the identity provider.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, type SignInProps } from "@tycheg/reasonr-runtime";
+import { App, type SignInProps } from "@reasonr/runtime";
 
 let calls: { url: string; body?: string; session?: string }[] = [];
 let state: Record<string, unknown> = {};

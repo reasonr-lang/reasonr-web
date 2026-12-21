@@ -3,7 +3,7 @@
 import { act, render } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Shell } from "@tycheg/reasonr-std-ui";
+import { Shell } from "@reasonr/std-ui";
 
 let wide = true;
 const listeners = new Set<() => void>();

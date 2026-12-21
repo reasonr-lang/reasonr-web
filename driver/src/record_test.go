@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tycheg/reasonr-engine/kind"
+	"github.com/reasonr-lang/reasonr-engine/kind"
 )
 
 // TestRecordHelpers: a lesson's files, who takes it, its steps' place in

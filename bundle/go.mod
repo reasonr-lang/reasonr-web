@@ -1,5 +1,5 @@
-module github.com/tycheg/reasonr-web/bundle
+module github.com/reasonr-lang/reasonr-web/bundle
 
 go 1.27.4
 
-require github.com/tycheg/reasonr-engine/port v0.7.11
+require github.com/reasonr-lang/reasonr-engine/port v0.7.11

@@ -5,7 +5,7 @@ import { maplibregl } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { cellToBoundary, isValidCell } from "h3-js";
 import { useEffect, useRef, useState } from "react";
-import { useScreen, useT, type Page } from "@tycheg/reasonr-runtime";
+import { useScreen, useT, type Page } from "@reasonr/runtime";
 import { Button as AButton, Space, theme as antTheme } from "antd";
 import { defaultTiles, mapStyle } from "./map";
 import { useTheme } from "./theme";

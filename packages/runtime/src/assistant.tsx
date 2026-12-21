@@ -4,7 +4,7 @@
 // the UI tests' (assistant:open, assistant:input, assistant:send,
 // assistant:confirm, assistant:cancel).
 import { useState } from "react";
-import { useAssistant, useT, type Api } from "@tycheg/reasonr-core";
+import { useAssistant, useT, type Api } from "@reasonr/core";
 
 export function AssistantChat({ api }: { api: Api }) {
   const t = useT();

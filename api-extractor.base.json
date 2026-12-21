@@ -58,13 +58,13 @@
           "node"
         ],
         "paths": {
-          "@tycheg/reasonr-core": [
+          "@reasonr/core": [
             "./.api/dts/packages/core/src/index.d.ts"
           ],
-          "@tycheg/reasonr-runtime": [
+          "@reasonr/runtime": [
             "./.api/dts/packages/runtime/src/index.d.ts"
           ],
-          "@tycheg/reasonr-std-ui": [
+          "@reasonr/std-ui": [
             "./.api/dts/packages/std-ui/src/index.d.ts"
           ]
         }

@@ -5,7 +5,7 @@
 // enumerations; input is controlled, with its value next to it. Composite
 // primitives (with children, parts and search) are seen on the app screens.
 import { useState, type ComponentType } from "react";
-import { Auto, ScreenContext, type Registry, type RR, type ScreenEnv, type TypeView } from "@tycheg/reasonr-runtime";
+import { Auto, ScreenContext, type Registry, type RR, type ScreenEnv, type TypeView } from "@reasonr/runtime";
 
 /** A primitive declaration in the interface program (reasonr build --dump-ui). */
 export interface UIPrimitive {

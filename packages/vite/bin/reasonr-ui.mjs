@@ -18,13 +18,13 @@
 //   reasonr-ui typecheck         checking the implementations against the interfaces (tsc):
 //       each takes the generated props of its primitive, not any
 //
-// From PATH: npm install -g @tycheg/reasonr-vite (or make install here).
+// From PATH: npm install -g @reasonr/vite (or make install here).
 //
 // The model module is --model or $REASONR_MODEL, the compiler is reasonr from
 // PATH or $REASONR.
 //
 // Outside a UI build (reasonr-ui from PATH, make install) the command finds
-// one — a package.json with the @tycheg/reasonr-vite dependency in the
+// one — a package.json with the @reasonr/vite dependency in the
 // current directory, above or below (pilot → ui/web) — installs its packages
 // if they are missing, and runs there: the script npm run <command> (it has
 // --model) or its reasonr-ui.
@@ -49,11 +49,11 @@ function run(cmd, args, cwd) {
   });
 }
 
-/** A UI build: a package.json with the @tycheg/reasonr-vite dependency. */
+/** A UI build: a package.json with the @reasonr/vite dependency. */
 function isUI(dir) {
   try {
     const p = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    return Boolean(p.dependencies?.["@tycheg/reasonr-vite"] ?? p.devDependencies?.["@tycheg/reasonr-vite"]);
+    return Boolean(p.dependencies?.["@reasonr/vite"] ?? p.devDependencies?.["@reasonr/vite"]);
   } catch {
     return false;
   }
@@ -71,13 +71,13 @@ function below(dir, depth) {
 }
 
 /**
- * The real directory of the @tycheg/reasonr-vite package the UI build ui
+ * The real directory of the @reasonr/vite package the UI build ui
  * resolves (its node_modules or a workspace's hoisted one); undefined — not
  * installed.
  */
 function installed(ui) {
   try {
-    const pkg = createRequire(join(ui, "package.json")).resolve("@tycheg/reasonr-vite/package.json");
+    const pkg = createRequire(join(ui, "package.json")).resolve("@reasonr/vite/package.json");
     return existsSync(join(dirname(pkg), "bin", "reasonr-ui.mjs")) ? realpathSync(dirname(pkg)) : undefined;
   } catch {
     return undefined;
@@ -98,7 +98,7 @@ async function delegate() {
   if (!ui) {
     const found = below(process.cwd(), 5);
     if (found.length === 0) {
-      console.error("reasonr-ui: no platform UI build (a package.json with the @tycheg/reasonr-vite dependency) in this directory, above or below");
+      console.error("reasonr-ui: no platform UI build (a package.json with the @reasonr/vite dependency) in this directory, above or below");
       process.exit(2);
     }
     if (found.length > 1) {
@@ -113,7 +113,7 @@ async function delegate() {
     console.error(`reasonr-ui: installing the UI build packages (npm install in ${relative(process.cwd(), ui) || "."})`);
     if ((await run("npm", ["install", "--no-audit", "--no-fund"], ui)) !== 0) process.exit(2);
     local = installed(ui);
-    if (!local) fail(`no @tycheg/reasonr-vite in ${ui} after npm install`);
+    if (!local) fail(`no @reasonr/vite in ${ui} after npm install`);
   }
   if (local === self) return;
   const [cmd, ...rest] = process.argv.slice(2);

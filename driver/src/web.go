@@ -14,7 +14,7 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 
-	"github.com/tycheg/reasonr-web/driver/places"
+	"github.com/reasonr-lang/reasonr-web/driver/places"
 )
 
 // Install installs the Playwright driver and Chromium; deps — the browser's

@@ -68,7 +68,7 @@ export function vitestConfig({ ui, primitives }) {
       environment: "jsdom",
       include: dirs.map((d) => `${relative(ui, d) || "."}/**/*.test.tsx`),
       setupFiles: [`${app}/setup.ts`],
-      // The test helpers (@tycheg/reasonr-vite/testing) import the runtime's
+      // The test helpers (@reasonr/vite/testing) import the runtime's
       // TypeScript sources: Vite transforms them, Node would not.
       server: { deps: { inline: [/@tycheg\/reasonr-/] } },
     },

@@ -2,8 +2,8 @@
 // OpenAs: a button opening an app acting as the user of its row.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { firstSlot, slots } from "../src/when";
 
 describe("WhenInput", () => {

@@ -1,7 +1,7 @@
-// @tycheg/reasonr-core is the part of the ReasonR runtime that knows no
+// @reasonr/core is the part of the ReasonR runtime that knows no
 // platform (compiler plan 0044): the app API, the screen descriptions and
 // their state, the bindings, the forms, the texts, the receipts. The web
-// runtime (@tycheg/reasonr-runtime) and the mobile one are shells over it:
+// runtime (@reasonr/runtime) and the mobile one are shells over it:
 // each gives its Host (a labelled box, a link, the automatic UI, the form
 // of a label).
 export { actAsHeader, commandEvent, sessionHeader, Api, ApiError, fileToken, idempotencyKey, modelHeader, userZone, zoneHeader, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type CommandDone, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";

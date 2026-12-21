@@ -1,4 +1,4 @@
-// @tycheg/reasonr-std-ui is the standard primitive catalog (RFC §22.8) on Ant
+// @reasonr/std-ui is the standard primitive catalog (RFC §22.8) on Ant
 // Design. The runtime does not depend on the library: another library is
 // plugged in by replacing implementations one by one.
 import {
@@ -6,7 +6,7 @@ import {
   Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
+import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@reasonr/runtime";
 
 import { analytics } from "./analytics";
 import { Filters } from "./filters";

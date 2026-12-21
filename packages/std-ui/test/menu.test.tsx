@@ -1,8 +1,8 @@
 // The app menu: groups, a search over the items, pins in the user's order.
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ScreenContext, type Item, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type Item, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { matches } from "../src/navmenu";
 
 const env = { manifest: { app: "Office" }, me: "u1", registry: primitives, view: {}, params: {}, states: {} } as unknown as ScreenEnv;

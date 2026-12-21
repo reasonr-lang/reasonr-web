@@ -3,7 +3,7 @@
 import { maplibregl } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { useScreen, useT, type MapTiles, type Page } from "@tycheg/reasonr-runtime";
+import { useScreen, useT, type MapTiles, type Page } from "@reasonr/runtime";
 import { Button as AButton, theme as antTheme } from "antd";
 import { useTheme } from "./theme";
 

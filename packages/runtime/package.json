@@ -1,17 +1,17 @@
 {
-  "name": "@tycheg/reasonr-runtime",
+  "name": "@reasonr/runtime",
   "version": "0.7.11",
   "description": "The ReasonR web runtime: screen descriptions, data, forms, navigation, notifications, labels",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tycheg/reasonr-web.git",
+    "url": "git+https://github.com/reasonr-lang/reasonr-web.git",
     "directory": "packages/runtime"
   },
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "@tycheg/reasonr-core": "0.7.11"
+    "@reasonr/core": "0.7.11"
   },
   "peerDependencies": {
     "react": ">=18",

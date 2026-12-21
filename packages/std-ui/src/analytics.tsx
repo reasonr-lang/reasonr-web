@@ -3,7 +3,7 @@
 import { Button as AButton, DatePicker, Flex, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useRef } from "react";
-import { useT, type Page } from "@tycheg/reasonr-runtime";
+import { useT, type Page } from "@reasonr/runtime";
 import { Filters } from "./filters";
 
 type Any = Record<string, any>;

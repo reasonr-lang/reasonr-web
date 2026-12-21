@@ -2,7 +2,7 @@
 // a proposed command run once the user confirms it.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Api } from "@tycheg/reasonr-core";
+import type { Api } from "@reasonr/core";
 import { AssistantChat } from "../src/assistant";
 
 describe("the assistant's chat", () => {

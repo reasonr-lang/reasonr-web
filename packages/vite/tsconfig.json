@@ -1,5 +1,5 @@
 {
-  "//": "The base TypeScript configuration of a platform UI build: the platform tsconfig.json extends @tycheg/reasonr-vite/tsconfig.json and includes its own implementations",
+  "//": "The base TypeScript configuration of a platform UI build: the platform tsconfig.json extends @reasonr/vite/tsconfig.json and includes its own implementations",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

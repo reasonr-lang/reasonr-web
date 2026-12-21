@@ -1,4 +1,4 @@
-module github.com/tycheg/reasonr-web/desktop
+module github.com/reasonr-lang/reasonr-web/desktop
 
 go 1.27.4
 
