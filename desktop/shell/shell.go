@@ -75,13 +75,13 @@ const Bridge = `window.reasonrDesktop = {
 
 func (s *Shell) init() {
 	s.once.Do(func() {
-		s.proxy = httputil.NewSingleHostReverseProxy(s.Engine)
-		director := s.proxy.Director
-		s.proxy.Director = func(r *http.Request) {
-			director(r)
-			r.Host = s.Engine.Host
+		s.proxy = &httputil.ReverseProxy{
+			Rewrite: func(r *httputil.ProxyRequest) {
+				r.SetURL(s.Engine) // the engine's host too
+				r.SetXForwarded()
+			},
+			FlushInterval: -1, // live screens' streams as they come
 		}
-		s.proxy.FlushInterval = -1 // live screens' streams as they come
 	})
 }
 
