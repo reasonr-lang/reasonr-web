@@ -558,6 +558,9 @@ interface Notification_2 {
 export { Notification_2 as Notification }
 
 // @public
+export function onCommandDone(fn: (d: CommandDone) => void): () => void;
+
+// @public
 export interface Page<T> {
     // (undocumented)
     items: T[];

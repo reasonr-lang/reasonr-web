@@ -238,9 +238,12 @@ export class Api {
     } catch {
       throw new ApiError(resp.status, text);
     }
-    if (result.status === "accepted" && typeof dispatchEvent === "function") {
-      // A tour's step that waits for the person hears of it (compiler plan 0059).
-      dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: { app, screen, node } }));
+    if (result.status === "accepted") {
+      // A tour's step that waits for the person hears of it (compiler plan
+      // 0059): a window event on the web, the listeners on the phone too.
+      const done: CommandDone = { app, screen, node };
+      if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: done }));
+      for (const f of commandListeners) f(done);
     }
     return result;
   }
@@ -524,6 +527,16 @@ export function traceparent(): string {
 
 /** commandEvent is the window event of a place's command accepted (compiler plan 0059). */
 export const commandEvent = "reasonr:command";
+
+const commandListeners = new Set<(d: CommandDone) => void>();
+
+/** onCommandDone calls fn with each place's command accepted, where there are no window events (React Native); it returns the unsubscribe. */
+export function onCommandDone(fn: (d: CommandDone) => void): () => void {
+  commandListeners.add(fn);
+  return () => {
+    commandListeners.delete(fn);
+  };
+}
 
 /** tourEvent starts a tour of the app by its name (detail: { name }): the assistant's offer. */
 export const tourEvent = "reasonr:tour";

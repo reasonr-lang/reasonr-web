@@ -594,6 +594,9 @@ interface Notification_2 {
 export { Notification_2 as Notification }
 
 // @public
+export function onCommandDone(fn: (d: CommandDone) => void): () => void;
+
+// @public
 export function openActingAs(base: string, app: string, id: string, label: string): void;
 
 // @public
