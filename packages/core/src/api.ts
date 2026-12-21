@@ -490,6 +490,8 @@ export interface AssistantRequest {
   messages?: AssistantMessage[];
   confirm?: string;
   cancel?: string;
+  /** The app's tours the runtime plays: one the question names is offered (compiler plan 0059, R4). */
+  tours?: { name: string; title: string; text?: string }[];
 }
 
 /** A command the assistant proposes: it runs once the user confirms it. */
@@ -506,6 +508,8 @@ export interface AssistantReply {
   links?: { title: string; url: string }[];
   proposal?: AssistantProposal;
   done?: unknown;
+  /** The tours offered to start. */
+  tours?: { name: string; title: string }[];
 }
 
 /** traceparent is a W3C trace context of a new trace, not sampled: the engine decides. */
@@ -520,6 +524,9 @@ export function traceparent(): string {
 
 /** commandEvent is the window event of a place's command accepted (compiler plan 0059). */
 export const commandEvent = "reasonr:command";
+
+/** tourEvent starts a tour of the app by its name (detail: { name }): the assistant's offer. */
+export const tourEvent = "reasonr:tour";
 
 /** CommandDone is a place's command accepted: its screen and node. */
 export interface CommandDone {

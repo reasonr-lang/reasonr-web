@@ -369,7 +369,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         onLogout={logout}
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
-      {login?.assistant && <AssistantChat api={api} />}
+      {login?.assistant && <AssistantChat api={api} tours={manifest.tours} />}
       <Tours manifest={manifest} user={actAs ? actAs.id : (session.me ?? session.label ?? "")} screen={screen ?? ""} navigate={(s) => navigate(s, {})}
         train={training ? undefined : train} training={training?.tour} untrain={untrain} />
       {training && <div data-rr="training" role="status" style={{ position: "fixed", top: 0, left: "50%", transform: "translateX(-50%)", zIndex: 2700,

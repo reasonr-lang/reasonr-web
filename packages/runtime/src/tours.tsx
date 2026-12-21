@@ -4,7 +4,7 @@
 // points at, a step that acts waits for the person's command. The help
 // mode marks every node with a hint; a click shows it.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commandEvent, receipt, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
+import { commandEvent, receipt, tourEvent, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
 
 /** The tours a person finished or skipped, by app: kept in the browser. */
 interface Progress {
@@ -117,6 +117,20 @@ export function Tours({ manifest, user, screen, navigate, train, training, untra
     setTourState(null);
     if (training) untrain?.();
   }, [tour, progress, manifest.app, user, training, untrain]);
+
+  // The assistant offers a tour: it starts at once.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const t = tours.find((x) => x.name === (e as CustomEvent<{ name: string }>).detail?.name);
+      if (t) {
+        setTour(t);
+        setStep(0);
+        setActed(false);
+      }
+    };
+    addEventListener(tourEvent, on);
+    return () => removeEventListener(tourEvent, on);
+  }, [tours, setTour]);
 
   const cur = tour?.steps[step];
   useEffect(() => {

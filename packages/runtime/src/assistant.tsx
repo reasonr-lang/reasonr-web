@@ -4,11 +4,11 @@
 // the UI tests' (assistant:open, assistant:input, assistant:send,
 // assistant:confirm, assistant:cancel).
 import { useState } from "react";
-import { useAssistant, useT, type Api } from "@reasonr/core";
+import { tourEvent, useAssistant, useT, type Api, type Tour } from "@reasonr/core";
 
-export function AssistantChat({ api }: { api: Api }) {
+export function AssistantChat({ api, tours }: { api: Api; tours?: Tour[] }) {
   const t = useT();
-  const chat = useAssistant(api);
+  const chat = useAssistant(api, tours);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const send = () => {
@@ -41,6 +41,10 @@ export function AssistantChat({ api }: { api: Api }) {
             {e.text}
             {e.links?.map((l) => (
               <div key={l.url}><a href={l.url} target="_blank" rel="noopener noreferrer" data-rr="assistant:link">{l.title}</a></div>
+            ))}
+            {e.tours?.map((tr) => (
+              <div key={tr.name}><button data-rr={"assistant:tour:" + tr.name} onClick={() => { setOpen(false); dispatchEvent(new CustomEvent(tourEvent, { detail: { name: tr.name } })); }}>
+                ▶ {tr.title}</button></div>
             ))}
             {e.proposal && !e.answered && (
               <div style={{ marginTop: 8, display: "flex", gap: 8 }}>

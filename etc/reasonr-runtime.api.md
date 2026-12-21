@@ -168,6 +168,10 @@ export interface AssistantReply {
     proposal?: AssistantProposal;
     // (undocumented)
     reply: string;
+    tours?: {
+        name: string;
+        title: string;
+    }[];
 }
 
 // @public
@@ -178,6 +182,11 @@ export interface AssistantRequest {
     confirm?: string;
     // (undocumented)
     messages?: AssistantMessage[];
+    tours?: {
+        name: string;
+        title: string;
+        text?: string;
+    }[];
 }
 
 // @public
@@ -225,6 +234,10 @@ export interface ChatEntry extends AssistantMessage {
     }[];
     // (undocumented)
     proposal?: AssistantProposal;
+    tours?: {
+        name: string;
+        title: string;
+    }[];
 }
 
 // @public
@@ -1013,6 +1026,9 @@ export interface Tour {
 }
 
 // @public
+export const tourEvent = "reasonr:tour";
+
+// @public
 export interface TourStep {
     do?: boolean;
     // (undocumented)
@@ -1069,7 +1085,7 @@ export interface UploadedFile {
 }
 
 // @public
-export function useAssistant(api: Api): AssistantChat;
+export function useAssistant(api: Api, tours?: Tour[]): AssistantChat;
 
 // @public
 export function useBrand(): Theme | undefined;

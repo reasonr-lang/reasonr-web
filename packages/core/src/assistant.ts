@@ -4,11 +4,14 @@
 // The shells draw it.
 import { useCallback, useState } from "react";
 import type { Api, AssistantMessage, AssistantProposal } from "./api";
+import type { Tour } from "./types";
 
 /** A message shown: an answer with its links and its proposal. */
 export interface ChatEntry extends AssistantMessage {
   links?: { title: string; url: string }[];
   proposal?: AssistantProposal;
+  /** The tours offered to start (compiler plan 0059, R4). */
+  tours?: { name: string; title: string }[];
   /** The proposal was answered: it runs no more. */
   answered?: boolean;
 }
@@ -21,8 +24,8 @@ export interface AssistantChat {
   cancel(id: string): Promise<void>;
 }
 
-/** useAssistant keeps a conversation with the assistant through api. */
-export function useAssistant(api: Api): AssistantChat {
+/** useAssistant keeps a conversation with the assistant through api; tours are the app's, offered when a question names one. */
+export function useAssistant(api: Api, tours?: Tour[]): AssistantChat {
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const answer = useCallback(async (ask: () => Promise<ChatEntry>, before?: (e: ChatEntry[]) => ChatEntry[]) => {
@@ -42,10 +45,11 @@ export function useAssistant(api: Api): AssistantChat {
     const mine: ChatEntry = { role: "user", text };
     const history = [...entries, mine].map(({ role, text: t }) => ({ role, text: t }));
     await answer(async () => {
-      const r = await api.assistant({ messages: history });
-      return { role: "assistant", text: r.reply, links: r.links, proposal: r.proposal };
+      const offer = tours?.map((t) => ({ name: t.name, title: t.title ?? t.name, text: t.steps.map((s) => s.text).join(" ") }));
+      const r = await api.assistant({ messages: history, ...(offer?.length ? { tours: offer } : {}) });
+      return { role: "assistant", text: r.reply, links: r.links, proposal: r.proposal, tours: r.tours };
     }, (old) => [...old, mine]);
-  }, [api, entries, answer]);
+  }, [api, entries, answer, tours]);
   const settle = (id: string) => (old: ChatEntry[]) => old.map((e) => (e.proposal?.id === id ? { ...e, answered: true } : e));
   const confirm = useCallback(async (id: string) => {
     await answer(async () => ({ role: "assistant", text: (await api.assistant({ confirm: id })).reply }), settle(id));

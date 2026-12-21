@@ -3,7 +3,7 @@
 // help menu starts a tour again and shows the hints.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commandEvent, type Manifest } from "../../core/src";
+import { commandEvent, tourEvent, type Manifest } from "../../core/src";
 import { anchorOf, startable, Tours } from "../src/tours";
 import { withTenant } from "../src/App";
 
@@ -88,6 +88,13 @@ describe("tours", () => {
     expect(screen.getByText("The rides")).toBeTruthy();
     fireEvent.click(screen.getByText("Skip"));
     expect(untrain).toHaveBeenCalledOnce();
+  });
+
+  it("starts the tour the assistant offers", () => {
+    render(<Tours manifest={{ ...manifest, tours: [manifest.tours![2]] }} user="bob" screen="Booking.Rides" navigate={() => {}} />);
+    expect(document.querySelector('[data-rr="tour:step"]')).toBeNull();
+    act(() => { dispatchEvent(new CustomEvent(tourEvent, { detail: { name: "ByHand" } })); });
+    expect(screen.getByText("Only from the menu")).toBeTruthy();
   });
 
   it("signs in to another data tenant with the same roles", () => {

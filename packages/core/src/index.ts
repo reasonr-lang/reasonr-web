@@ -4,7 +4,7 @@
 // runtime (@reasonr/runtime) and the mobile one are shells over it:
 // each gives its Host (a labelled box, a link, the automatic UI, the form
 // of a label).
-export { actAsHeader, commandEvent, sessionHeader, Api, ApiError, fileToken, idempotencyKey, modelHeader, userZone, zoneHeader, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type CommandDone, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";
+export { actAsHeader, commandEvent, tourEvent, sessionHeader, Api, ApiError, fileToken, idempotencyKey, modelHeader, userZone, zoneHeader, retryWaits, tokens, withRetry, wsCredentials, type AssistantMessage, type AssistantProposal, type CommandDone, type AssistantReply, type AssistantRequest, type FileValue, type UploadedFile } from "./api";
 export { useAssistant, type AssistantChat, type ChatEntry } from "./assistant";
 export {
   inputId, propName, renderRoot, rowID, ScreenContext, ScreenView, setHost, useLabel, useScreen,
