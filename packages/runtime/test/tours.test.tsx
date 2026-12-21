@@ -90,6 +90,18 @@ describe("tours", () => {
     expect(untrain).toHaveBeenCalledOnce();
   });
 
+  it("starts no tour by itself in a page a UI test drives, but when the driver plays the tours", () => {
+    const g = globalThis as { __reasonr?: object };
+    g.__reasonr = { inputs: {}, driven: true };
+    const { unmount } = render(<Tours manifest={manifest} user="carl" screen="Booking.Rides" navigate={() => {}} />);
+    expect(document.querySelector('[data-rr="tour:step"]')).toBeNull();
+    unmount();
+    g.__reasonr = { inputs: {}, driven: true, tours: true };
+    render(<Tours manifest={manifest} user="carl" screen="Booking.Rides" navigate={() => {}} />);
+    expect(screen.getByText("The rides")).toBeTruthy();
+    delete g.__reasonr;
+  });
+
   it("starts the tour the assistant offers", () => {
     render(<Tours manifest={{ ...manifest, tours: [manifest.tours![2]] }} user="bob" screen="Booking.Rides" navigate={() => {}} />);
     expect(document.querySelector('[data-rr="tour:step"]')).toBeNull();

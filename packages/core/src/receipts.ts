@@ -69,3 +69,14 @@ export function sendReceipts(to: ((batch: Receipt[]) => void) | null): void {
 export function drivenByTest(): boolean {
   return (globalThis as unknown as { __reasonr?: { driven?: boolean } }).__reasonr?.driven === true;
 }
+
+/**
+ * toursStartThemselves reports whether a first visit's or a flag's tour
+ * starts by itself (compiler plan 0059): not in an app a UI test drives,
+ * whose steps it would cover and whose tenant a training would leave, but
+ * when the driver plays the tours (globalThis.__reasonr.tours).
+ */
+export function toursStartThemselves(): boolean {
+  const r = (globalThis as unknown as { __reasonr?: { driven?: boolean; tours?: boolean } }).__reasonr;
+  return r?.driven !== true || r.tours === true;
+}

@@ -1032,6 +1032,9 @@ export interface Tour {
 export const tourEvent = "reasonr:tour";
 
 // @public
+export function toursStartThemselves(): boolean;
+
+// @public
 export interface TourStep {
     do?: boolean;
     // (undocumented)

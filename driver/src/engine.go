@@ -68,6 +68,7 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 		return kind.TestRuns{}, err
 	}
 	b.init = init
+	b.tours = e.tours
 	if e.record != "" {
 		if e.rec == nil {
 			e.rec = newRecorder(e.record, e.recordLang, e.recordVoice)

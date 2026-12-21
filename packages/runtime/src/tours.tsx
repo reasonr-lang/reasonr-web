@@ -4,7 +4,7 @@
 // points at, a step that acts waits for the person's command. The help
 // mode marks every node with a hint; a click shows it.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commandEvent, receipt, tourEvent, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
+import { commandEvent, receipt, tourEvent, toursStartThemselves, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
 
 /** The tours a person finished or skipped, by app: kept in the browser. */
 interface Progress {
@@ -99,7 +99,7 @@ export function Tours({ manifest, user, screen, navigate, train, training, untra
 
   // A tour starts by itself once: on the first visit, or its flag turned on.
   useEffect(() => {
-    if (tour) return;
+    if (tour || !toursStartThemselves()) return;
     const next = startable(tours, manifest.features ?? [], progress)[0];
     if (next) {
       setTour(next);

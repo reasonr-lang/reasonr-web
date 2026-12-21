@@ -36,6 +36,9 @@ type browser struct {
 	// init runs in each page before the app's scripts: the desktop shell's
 	// bridge under --driver desktop.
 	init string
+	// tours: the pages start the tours of a first visit and of a flag by
+	// themselves (--tours); otherwise a test's page does not.
+	tours bool
 }
 
 func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
@@ -79,7 +82,7 @@ func (b *browser) open(_ context.Context, s places.Session) (places.Page, error)
 	session, _ := json.Marshal(s)
 	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
 		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");" +
-			"window.__reasonr = { inputs: {}, driven: true };" + b.init)}); err != nil {
+			"window.__reasonr = { inputs: {}, driven: true, tours: " + strconv.FormatBool(b.tours) + " };" + b.init)}); err != nil {
 		bctx.Close()
 		return nil, err
 	}
