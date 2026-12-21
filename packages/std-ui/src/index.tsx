@@ -3,7 +3,7 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
+  Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Steps, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@reasonr/runtime";
@@ -22,6 +22,10 @@ export { UiProvider, useMedia, usePhone, useTheme, type Brand, type Mode, type T
 type Any = Record<string, any>;
 
 const items = (list?: Item[]) => (list ?? []).map((it) => <span key={it.key}>{it.node}</span>);
+
+// boxed is a layout container's elements: a form's inputs among them by
+// their labels (a form's sections, a wizard's steps).
+const boxed = (list?: Item[]) => (list ?? []).some((it) => it.inputId) ? <Fieldset>{list}</Fieldset> : items(list);
 
 // ---------------------------------------------------------------------------
 // Navigation and layout
@@ -47,15 +51,15 @@ function Toolbar({ children }: { children?: Item[] }) {
 }
 
 function Row({ children }: { children?: Item[] }) {
-  return <Flex gap={12} wrap>{items(children)}</Flex>;
+  return <Flex gap={12} wrap>{boxed(children)}</Flex>;
 }
 
 function Stack({ children }: { children?: Item[] }) {
-  return <Flex vertical gap={12}>{items(children)}</Flex>;
+  return <Flex vertical gap={12}>{boxed(children)}</Flex>;
 }
 
 function Section({ caption, children }: { caption?: string; children?: Item[] }) {
-  return <ACard size="small" title={caption}>{items(children)}</ACard>;
+  return <ACard size="small" title={caption}>{boxed(children)}</ACard>;
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +280,9 @@ function Items({ value, type, rr }: Any) {
 function Fieldset({ children }: { children?: Item[] }) {
   return (
     <AForm layout="vertical" component="div">
-      {(children ?? []).map((f) => <AForm.Item key={f.key} label={f.label} htmlFor={f.inputId}>{f.node}</AForm.Item>)}
+      {(children ?? []).map((f) => f.field || f.inputId
+        ? <AForm.Item key={f.key} label={f.label} htmlFor={f.inputId}>{f.node}</AForm.Item>
+        : <div key={f.key} style={{ marginBottom: 16 }}>{f.node}</div>)}
     </AForm>
   );
 }
@@ -310,11 +316,36 @@ function Errors({ errors, names }: { errors?: string[]; names?: string[] }) {
 }
 
 function Form(p: Any) {
+  if (p.steps) return <StepForm {...p} />;
   return (
     <div {...p.rr.root} style={{ maxWidth: 560 }}>
       <Fieldset>{p.children}</Fieldset>
       <Errors errors={p.errors} names={p.errorNames} />
       <AButton type="primary" loading={p.busy} {...p.rr.submit} onClick={() => void p.submit()}>{p.caption || "Submit"}</AButton>
+    </div>
+  );
+}
+
+/** A wizard (Form with steps): each element a step, Back and Next, the last one submits; the values stay the form's. */
+function StepForm(p: Any) {
+  const t = useT();
+  const list = (p.children ?? []) as Item[];
+  const [current, setCurrent] = useState(0);
+  const at = Math.min(current, Math.max(list.length - 1, 0));
+  const last = at >= list.length - 1;
+  const step = list[at];
+  return (
+    <div {...p.rr.root} style={{ maxWidth: 560 }}>
+      <Steps size="small" current={at} items={list.map((it, i) => ({ title: it.label ?? String(i + 1) }))}
+        onChange={(i) => { if (i < at) setCurrent(i); }} style={{ marginBottom: 16 }} />
+      {step && (step.inputId ? <Fieldset>{[step]}</Fieldset> : <div key={step.key} data-rr={"step:" + (at + 1)}>{step.node}</div>)}
+      <Errors errors={p.errors} names={p.errorNames} />
+      <Space>
+        {at > 0 && <AButton data-rr="back" onClick={() => setCurrent(at - 1)}>{t("back")}</AButton>}
+        {last
+          ? <AButton type="primary" loading={p.busy} {...p.rr.submit} onClick={() => void p.submit()}>{p.caption || "Submit"}</AButton>
+          : <AButton type="primary" data-rr="next" onClick={() => setCurrent(at + 1)}>{t("next")}</AButton>}
+      </Space>
     </div>
   );
 }

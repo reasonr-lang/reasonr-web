@@ -577,7 +577,12 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     }
     return out;
   };
+  // An argument the scope does not have yet, of a type that takes no none
+  // (a card beside a list, no row opened): the node waits, as the server's
+  // data left it.
+  const waits = () => (n.bind?.args ?? []).some((a) => a.from !== "primitive" && !a.input && !a.type.endsWith("?") && resolve(env, a, s) === undefined);
   const refetch = async (cursor: string | null, append: boolean, values?: Record<string, Value>, num?: number) => {
+    if (waits()) return;
     setLoading(true);
     try {
       const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values, num), { after: env.after?.() });
@@ -753,6 +758,16 @@ function message(env: ScreenEnv, e: BusinessError | Notification, t: (key: strin
     model === undefined && ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v));
 }
 
+// inputNode is a form's input of a parameter, in a section of it too.
+function inputNode(list: Node[] | undefined, field: string): Node | undefined {
+  for (const c of list ?? []) {
+    if (c.kind === "field" && c.field === field) return c;
+    const inner = c.kind === "primitive" && !c.bind ? inputNode(c.children, field) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
 function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const form = useForm(n, s, false);
   const [busy, setBusy] = useState(false);
@@ -765,7 +780,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     const path = e.args?.path;
     if (e.name !== "invalidArgument" || typeof path !== "string" || !path) return message(env, e, t);
     const head = path.split(/[.[]/)[0];
-    const f = (n.children ?? []).find((c) => c.kind === "field" && c.field === head);
+    const f = inputNode(n.children, head);
     return `${f?.label ?? humanize(head)}: ${t("rule." + String(e.args?.rule ?? ""))}`;
   };
   const submit = async (): Promise<boolean> => {
