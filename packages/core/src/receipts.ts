@@ -14,7 +14,8 @@
  * app broke on ("app" outside a screen). Never a value the user entered.
  */
 export interface Receipt {
-  kind: "error" | "notification" | "screen" | "failed" | "crash";
+  /** tour: a tour's step reached (Tour#3), or the tour done or skipped (Tour#done). */
+  kind: "error" | "notification" | "screen" | "failed" | "crash" | "tour";
   name: string;
   at: number;
   ms?: number;

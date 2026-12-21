@@ -4,7 +4,7 @@
 // points at, a step that acts waits for the person's command. The help
 // mode marks every node with a hint; a click shows it.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commandEvent, type CommandDone, type Manifest, type Tour } from "@tycheg/reasonr-core";
+import { commandEvent, receipt, type CommandDone, type Manifest, type Tour } from "@tycheg/reasonr-core";
 
 /** The tours a person finished or skipped, by app: kept in the browser. */
 interface Progress {
@@ -96,12 +96,16 @@ export function Tours({ manifest, user, screen, navigate }: ToursProps) {
   const finish = useCallback((how: "done" | "skipped") => {
     if (!tour) return;
     const p = { ...progress, [how]: [...progress[how].filter((n) => n !== tour.name), tour.name] };
+    receipt("tour", `${tour.name}#${how}`); // where people leave a tour (compiler plan 0059, R4)
     setProgress(p);
     saveProgress(manifest.app, user, p);
     setTour(null);
   }, [tour, progress, manifest.app, user]);
 
   const cur = tour?.steps[step];
+  useEffect(() => {
+    if (tour && cur) receipt("tour", `${tour.name}#${step + 1}`);
+  }, [tour, cur, step]);
   // A step on another screen: the player opens it when it needs no parameters.
   useEffect(() => {
     if (cur && !sameScreen(cur.screen, screen) && manifest.screens[cur.screen] !== undefined) navigate(cur.screen);

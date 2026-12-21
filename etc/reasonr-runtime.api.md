@@ -742,8 +742,7 @@ export interface ReasonrDesktop {
 export interface Receipt {
     // (undocumented)
     at: number;
-    // (undocumented)
-    kind: "error" | "notification" | "screen" | "failed" | "crash";
+    kind: "error" | "notification" | "screen" | "failed" | "crash" | "tour";
     // (undocumented)
     ms?: number;
     // (undocumented)
