@@ -36,6 +36,8 @@ type Engine struct {
 	// --record: the lessons' instructions (compiler plan 0045, T3).
 	record, recordLang, recordVoice string
 	rec                             *recorder
+	// --tours: the tours played instead of the tests (compiler plan 0059, R6).
+	tours bool
 }
 
 var _ kind.TestDriver = (*Engine)(nil)
@@ -50,6 +52,7 @@ func (e *Engine) Flags(fl *flag.FlagSet) {
 	fl.DurationVar(&e.timeout, "timeout", 10*time.Second, "--driver web: waiting for a page element")
 	fl.StringVar(&e.record, "record", "", "--driver web: write the lessons' instructions into this directory: a page with the steps' screenshots, a video with subtitles and a voice-over (ffmpeg; Piper with --record-voice)")
 	fl.StringVar(&e.recordLang, "record-lang", "", "--record: the language of the instructions, one of the app's texts (the browser's and the steps' texts, ## [de] …); by default the model's")
+	fl.BoolVar(&e.tours, "tours", false, "--driver web: play every tour of the model's apps instead of the tests: each step's text shows, its node lights, Next leads on (compiler plan 0059)")
 	fl.StringVar(&e.recordVoice, "record-voice", "", "--record: the Piper voice of the language for the voice-over (an .onnx file; PIPER names the command)")
 }
 
@@ -83,6 +86,13 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 		r.Done = e.rec.done
 	}
 	r.Start()
+	if e.tours {
+		if n := playTours(context.Background(), b, m.UI(), m.Schema(), api, e.timeout, os.Stderr); n > 0 {
+			return kind.TestRuns{}, fmt.Errorf("%d problems in the tours", n)
+		}
+		fmt.Fprintf(os.Stderr, "%d tours played\n", len(m.UI().Tours))
+		return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Pick: func(context.Context, []kind.TestEntry) (int, error) { return -1, nil }}, nil
+	}
 	// The places no step went through: reasonrd test --coverage ui reports them.
 	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}
 	if e.rec != nil {
