@@ -69,13 +69,28 @@ export interface ToursProps {
   /** The screen open now. */
   screen: string;
   navigate(screen: string): void;
+  /** Moves the person to a training tenant for a tour whose steps act (compiler plan 0059, R3); none — it plays where they are. */
+  train?(tour: Tour): Promise<void>;
+  /** The tour playing in the training tenant now: it goes on there. */
+  training?: string;
+  /** Brings the person back from the training tenant. */
+  untrain?(): void;
 }
 
 /** Tours plays the app's tours and keeps the help menu and mode. */
-export function Tours({ manifest, user, screen, navigate }: ToursProps) {
+export function Tours({ manifest, user, screen, navigate, train, training, untrain }: ToursProps) {
   const tours = useMemo(() => manifest.tours ?? [], [manifest]);
   const [progress, setProgress] = useState<Progress>(() => loadProgress(manifest.app, user));
-  const [tour, setTour] = useState<Tour | null>(null);
+  const [tour, setTourState] = useState<Tour | null>(() => (manifest.tours ?? []).find((t) => t.name === training) ?? null);
+  // A tour that acts moves to its training tenant first; the player comes
+  // back with the app's new manifest and goes on with it there.
+  const setTour = useCallback((t: Tour | null) => {
+    if (t && train && t.steps.some((s) => s.do)) {
+      train(t).catch((e) => (console.warn("the training tenant:", e), setTourState(t)));
+      return;
+    }
+    setTourState(t);
+  }, [train]);
   const [step, setStep] = useState(0);
   const [acted, setActed] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -99,8 +114,9 @@ export function Tours({ manifest, user, screen, navigate }: ToursProps) {
     receipt("tour", `${tour.name}#${how}`); // where people leave a tour (compiler plan 0059, R4)
     setProgress(p);
     saveProgress(manifest.app, user, p);
-    setTour(null);
-  }, [tour, progress, manifest.app, user]);
+    setTourState(null);
+    if (training) untrain?.();
+  }, [tour, progress, manifest.app, user, training, untrain]);
 
   const cur = tour?.steps[step];
   useEffect(() => {

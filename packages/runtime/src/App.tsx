@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
 import { Tours } from "./tours";
-import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@reasonr/core";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Tour, type Value } from "@reasonr/core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -169,6 +169,36 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const [langs, setLangs] = useState<readonly string[] | undefined>();
   const langState = useMemo(() => ({ lang, languages: langs, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang, langs]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
+  // A tour whose steps act plays in a training tenant of the test mode's
+  // (compiler plan 0059, R3): the person's own sign-in in a tenant filled by
+  // the tour's demo, under a banner; the tour's end brings them back.
+  const [training, setTraining] = useState<{ tour: string; tenant: string; real: Session } | null>(null);
+  // One move at a time: a manifest read again meanwhile mounts the player
+  // anew, which would start the tour, and move it, once more.
+  const moving = useRef(false);
+  const train = useMemo(() => {
+    if (!login?.test || !session || session.cookie || actAs || !session.authorization.startsWith("Test ")) return undefined;
+    return async (t: Tour) => {
+      if (moving.current) return;
+      moving.current = true;
+      try {
+        const from = session.authorization.match(/tenant=([^\s,]+)/)?.[1] ?? "";
+        const r = await fetch(base + "/_test/training", { method: "POST", body: JSON.stringify({ scenario: t.demo ?? "", from }) });
+        if (!r.ok) throw new Error(await r.text());
+        const { tenant } = (await r.json()) as { tenant: string };
+        setTraining({ tour: t.name, tenant, real: session });
+        setSession({ ...session, authorization: withTenant(session.authorization, tenant) });
+      } finally {
+        moving.current = false;
+      }
+    };
+  }, [base, login, session, actAs]);
+  const untrain = useCallback(() => {
+    if (!training) return;
+    setSession(training.real);
+    setTraining(null);
+    void fetch(base + "/_test/tenants/" + encodeURIComponent(training.tenant), { method: "DELETE" }).catch(() => {});
+  }, [base, training]);
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
   const [engineChecked, setEngineChecked] = useState(false);
@@ -340,7 +370,11 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
       {login?.assistant && <AssistantChat api={api} />}
-      <Tours manifest={manifest} user={actAs ? actAs.id : (session.me ?? session.label ?? "")} screen={screen ?? ""} navigate={(s) => navigate(s, {})} />
+      <Tours manifest={manifest} user={actAs ? actAs.id : (session.me ?? session.label ?? "")} screen={screen ?? ""} navigate={(s) => navigate(s, {})}
+        train={training ? undefined : train} training={training?.tour} untrain={untrain} />
+      {training && <div data-rr="training" role="status" style={{ position: "fixed", top: 0, left: "50%", transform: "translateX(-50%)", zIndex: 2700,
+        padding: "4px 14px", borderRadius: "0 0 8px 8px", background: "#fa8c16", color: "#fff", font: "600 13px/20px system-ui, sans-serif" }}>
+        {translate(lang, "training")}</div>}
       </BrandContext.Provider>
     </LangContext.Provider>
   );
@@ -591,3 +625,12 @@ function usePhoneOnReturn(base: string): PhoneStep | null {
   const [pending] = useState(phonePending);
   return usePhoneStep(base, pending);
 }
+
+// withTenant is a test sign-in in another data tenant: its tenant= part
+// replaced or added.
+export function withTenant(authorization: string, tenant: string): string {
+  // Its parts go by commas or spaces, as the engine reads them.
+  const parts = authorization.slice("Test ".length).split(/[\s,]+/).filter((p) => p && !p.startsWith("tenant="));
+  return "Test " + ["tenant=" + tenant, ...parts].join(", ");
+}
+

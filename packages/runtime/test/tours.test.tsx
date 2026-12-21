@@ -2,9 +2,10 @@
 // a step points at its place, a step that acts waits for the command, the
 // help menu starts a tour again and shows the hints.
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandEvent, type Manifest } from "../../core/src";
 import { anchorOf, startable, Tours } from "../src/tours";
+import { withTenant } from "../src/App";
 
 const manifest: Manifest = {
   version: 1, app: "Office", lang: "en", title: "Office", platforms: ["web"], screens: { "Booking.Rides": "h1", "Booking.RidePage": "h2" },
@@ -72,5 +73,26 @@ describe("tours", () => {
     fireEvent.click(document.querySelector('[data-rr="help"]')!);
     fireEvent.click(document.querySelector('[data-rr="help:hints"]')!);
     expect(document.querySelector('[data-rr="hint"]')?.getAttribute("title")).toBe("As the rider gave it");
+  });
+
+  it("moves a tour that acts to its training tenant, goes on there and comes back at its end", async () => {
+    const train = vi.fn(async () => {});
+    const { unmount } = render(<Tours manifest={manifest} user="ann" screen="Booking.Rides" navigate={() => {}} train={train} />);
+    await act(async () => {});
+    expect(train).toHaveBeenCalledWith(manifest.tours![0]);
+    expect(document.querySelector('[data-rr="tour:step"]')).toBeNull(); // the app moves first
+    unmount();
+    // The app comes back in the training tenant: the tour plays there.
+    const untrain = vi.fn();
+    render(<Tours manifest={manifest} user="ann" screen="Booking.Rides" navigate={() => {}} training="FirstLook" untrain={untrain} />);
+    expect(screen.getByText("The rides")).toBeTruthy();
+    fireEvent.click(screen.getByText("Skip"));
+    expect(untrain).toHaveBeenCalledOnce();
+  });
+
+  it("signs in to another data tenant with the same roles", () => {
+    expect(withTenant("Test role=admin, actor=Staff:1", "test-9")).toBe("Test tenant=test-9, role=admin, actor=Staff:1");
+    expect(withTenant("Test tenant=acme, role=admin", "test-9")).toBe("Test tenant=test-9, role=admin");
+    expect(withTenant("Test tenant=acme role=admin", "test-9")).toBe("Test tenant=test-9, role=admin");
   });
 });

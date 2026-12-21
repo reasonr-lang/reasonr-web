@@ -83,6 +83,17 @@ func playTours(ctx context.Context, b *browser, ui *reasonr.UI, s *reasonr.Schem
 				fail(t, 0, "it does not start: %v", err)
 				return
 			}
+			// A tour that acts plays in a training tenant (compiler plan
+			// 0059, R3): the app says so while it lasts.
+			for _, st := range t.Steps {
+				if st.Do {
+					if err := page.Locator(`[data-rr="training"]`).WaitFor(playwright.LocatorWaitForOptions{Timeout: playwright.Float(float64(timeout.Milliseconds()))}); err != nil {
+						fail(t, 0, "it acts, but the app is not in a training tenant: %v", err)
+						return
+					}
+					break
+				}
+			}
 			for i, st := range t.Steps {
 				text, err := waitText(page.Locator(`[data-rr="tour:text"]`), st.Text, timeout)
 				if err != nil {
@@ -96,7 +107,7 @@ func playTours(ctx context.Context, b *browser, ui *reasonr.UI, s *reasonr.Schem
 					}
 				}
 				if st.Do {
-					fmt.Fprintf(w, "tour %s: step %d acts: played up to it\n", t.Name, i+1)
+					fmt.Fprintf(w, "tour %s: step %d acts: played up to it, in a training tenant\n", t.Name, i+1)
 					return
 				}
 				if err := page.Locator(`[data-rr="tour:next"]`).Click(); err != nil {
