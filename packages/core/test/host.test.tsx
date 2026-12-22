@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, type ReactNode } from "react";
-import { Api, ScreenView, type Attrs, type Host, type ScreenEnv } from "@tycheg/reasonr-core";
+import { Api, ScreenView, type Attrs, type Host, type ScreenEnv } from "@reasonr/core";
 import manifest from "../../runtime/test/fixtures/admin.manifest.json";
 import ordersView from "../../runtime/test/fixtures/admin.orders.json";
 
@@ -44,7 +44,7 @@ describe("the core without a platform", () => {
 
 describe("the core on a phone", () => {
   it("detects the language without navigator.language and makes identifiers without Web Crypto", async () => {
-    const { detectLang, randomUUID } = await import("@tycheg/reasonr-core");
+    const { detectLang, randomUUID } = await import("@reasonr/core");
     const nav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto");
     Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });

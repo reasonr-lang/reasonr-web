@@ -3,7 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import { Button, DatePicker } from "antd";
 import { describe, expect, it } from "vitest";
-import { LangContext } from "@tycheg/reasonr-runtime";
+import { LangContext } from "@reasonr/runtime";
 import { UiProvider } from "../src/theme";
 
 function inLang(lang: string) {

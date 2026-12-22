@@ -3,8 +3,8 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import dayjs from "dayjs";
 import { describe, expect, it, vi } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { cross, num, pivot, presets } from "../src/analytics";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: { "data-rr": name + ".more" } });

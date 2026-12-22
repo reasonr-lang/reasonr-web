@@ -126,6 +126,16 @@ export function userZone(): string {
   }
 }
 
+/** tenantHeader names the person's training tenant a call goes to (compiler plan 0059, R3). */
+export const tenantHeader = "X-Reasonr-Tenant";
+
+/** withTenant is a test sign-in in another data tenant: its tenant= part replaced or added. */
+export function withTenant(authorization: string, tenant: string): string {
+  // Its parts go by commas or spaces, as the engine reads them.
+  const parts = authorization.slice("Test ".length).split(/[\s,]+/).filter((p) => p && !p.startsWith("tenant="));
+  return "Test " + ["tenant=" + tenant, ...parts].join(", ");
+}
+
 /** modelHeader names the model an app API answer comes from. */
 export const modelHeader = "Reasonr-Model";
 
@@ -154,6 +164,7 @@ export class Api {
     if (!this.session) return;
     if (this.session.cookie) headers[sessionHeader] = "1";
     else headers["Authorization"] = this.session.authorization;
+    if (this.session.tenant) headers[tenantHeader] = this.session.tenant;
     if (this.actAs) headers[actAsHeader] = this.actAs.actor ? `${this.actAs.actor}:${this.actAs.id}` : this.actAs.id;
   }
 
@@ -232,11 +243,18 @@ export class Api {
     const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
     this.seen(resp);
     const text = await resp.text();
+    let result: CommandResult;
     try {
-      return JSON.parse(text) as CommandResult;
+      result = JSON.parse(text) as CommandResult;
     } catch {
       throw new ApiError(resp.status, text);
     }
+    if (result.status === "accepted") {
+      // A tour's step that waits for the person hears of it (compiler plan
+      // 0059): a window event on the web, the listeners on the phone too.
+      commandDone({ app, screen, node });
+    }
+    return result;
   }
 
   /**
@@ -250,6 +268,19 @@ export class Api {
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as AssistantReply;
+  }
+
+  /**
+   * training is the person's training tenant for the app's tour whose steps
+   * act (compiler plan 0059, R3), filled by its demo.
+   */
+  async training(app: string, tour: string): Promise<string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    this.auth(headers);
+    const resp = await fetch(`${this.base}/app/${enc(app)}/_training`, { method: "POST", headers, body: JSON.stringify({ tour }) });
+    const text = await resp.text();
+    if (!resp.ok) throw new ApiError(resp.status, text);
+    return (JSON.parse(text) as { tenant: string }).tenant;
   }
 
   /** receipts sends a batch of UI receipts (F16); a lost batch costs a metric only. */
@@ -406,6 +437,7 @@ export class Api {
     // The engine's session rides its cookie: the subprotocol carries no credentials.
     const protocols = this.session.cookie ? ["reasonr"] : ["reasonr", wsCredentials(this.session.authorization)];
     if (this.actAs) protocols.push("actas." + base64url(`${this.actAs.actor}:${this.actAs.id}`));
+    if (this.session.tenant) protocols.push("tenant." + base64url(this.session.tenant));
     // A connection the engine closes (a process stopping in a rolling
     // update, compiler plan 0046) is opened again; once it is back, live
     // screens reread, so nothing changed in between is missed.
@@ -484,6 +516,8 @@ export interface AssistantRequest {
   messages?: AssistantMessage[];
   confirm?: string;
   cancel?: string;
+  /** The app's tours the runtime plays: one the question names is offered (compiler plan 0059, R4). */
+  tours?: { name: string; title: string; text?: string }[];
 }
 
 /** A command the assistant proposes: it runs once the user confirms it. */
@@ -500,6 +534,8 @@ export interface AssistantReply {
   links?: { title: string; url: string }[];
   proposal?: AssistantProposal;
   done?: unknown;
+  /** The tours offered to start. */
+  tours?: { name: string; title: string }[];
 }
 
 /** traceparent is a W3C trace context of a new trace, not sampled: the engine decides. */
@@ -510,4 +546,37 @@ export function traceparent(): string {
     return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   };
   return `00-${hex(16)}-${hex(8)}-00`;
+}
+
+/** commandEvent is the window event of a place's command accepted (compiler plan 0059). */
+export const commandEvent = "reasonr:command";
+
+const commandListeners = new Set<(d: CommandDone) => void>();
+
+/**
+ * commandDone tells the tours a place's command was accepted: a window
+ * event on the web, the listeners on the phone too. A UI test's driver
+ * calls it for a tour's step whose inputs a person fills.
+ */
+export function commandDone(done: CommandDone): void {
+  if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: done }));
+  for (const f of commandListeners) f(done);
+}
+
+/** onCommandDone calls fn with each place's command accepted, where there are no window events (React Native); it returns the unsubscribe. */
+export function onCommandDone(fn: (d: CommandDone) => void): () => void {
+  commandListeners.add(fn);
+  return () => {
+    commandListeners.delete(fn);
+  };
+}
+
+/** tourEvent starts a tour of the app by its name (detail: { name }): the assistant's offer. */
+export const tourEvent = "reasonr:tour";
+
+/** CommandDone is a place's command accepted: its screen and node. */
+export interface CommandDone {
+  app: string;
+  screen: string;
+  node: number;
 }

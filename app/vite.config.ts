@@ -10,9 +10,9 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: {
-      "@tycheg/reasonr-core": fileURLToPath(new URL("../packages/core/src/index.ts", import.meta.url)),
-      "@tycheg/reasonr-runtime": fileURLToPath(new URL("../packages/runtime/src/index.ts", import.meta.url)),
-      "@tycheg/reasonr-std-ui": fileURLToPath(new URL("../packages/std-ui/src/index.tsx", import.meta.url)),
+      "@reasonr/core": fileURLToPath(new URL("../packages/core/src/index.ts", import.meta.url)),
+      "@reasonr/runtime": fileURLToPath(new URL("../packages/runtime/src/index.ts", import.meta.url)),
+      "@reasonr/std-ui": fileURLToPath(new URL("../packages/std-ui/src/index.tsx", import.meta.url)),
     },
   },
   build: {

@@ -2,7 +2,8 @@
 // a screen with data, messages and notifications (RFC §22).
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
-import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Value } from "@tycheg/reasonr-core";
+import { Tours } from "./tours";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, withTenant, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Tour, type Value } from "@reasonr/core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -20,7 +21,7 @@ export interface AppProps {
   /** The sign-in screen by the IdP; a button by default. */
   signIn?: ComponentType<SignInProps>;
   /**
-   * The sign-in portal (the authentication module's @tycheg/reasonr-auth-web):
+   * The sign-in portal (the authentication module's @reasonr/auth-web):
    * choosing an app, an actor type, a role and a person, where the engine
    * offers it; a bare "sign in as" form without it.
    */
@@ -168,6 +169,38 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const [langs, setLangs] = useState<readonly string[] | undefined>();
   const langState = useMemo(() => ({ lang, languages: langs, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang, langs]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
+  // A tour whose steps act plays in the person's training tenant (compiler
+  // plan 0059, R3): their own sign-in in a tenant filled by the tour's
+  // demo, under a banner; the tour's end brings them back. In test mode a
+  // new one each time, its test sign-in naming it; elsewhere the person's
+  // of the day, which every call names.
+  const [training, setTraining] = useState<{ tour: string; tenant: string; real: Session } | null>(null);
+  // One move at a time: a manifest read again meanwhile mounts the player
+  // anew, which would start the tour, and move it, once more.
+  const moving = useRef(false);
+  const train = useMemo(() => {
+    if (!login?.training || !session || actAs || !route.app) return undefined;
+    const test = !session.cookie && session.authorization.startsWith("Test ");
+    if (login.test && !test) return undefined;
+    return async (t: Tour) => {
+      if (moving.current) return;
+      moving.current = true;
+      try {
+        const tenant = await api.training(route.app, t.name);
+        setTraining({ tour: t.name, tenant, real: session });
+        setSession(test && login.test ? { ...session, authorization: withTenant(session.authorization, tenant) } : { ...session, tenant });
+      } finally {
+        moving.current = false;
+      }
+    };
+  }, [api, login, session, actAs, route.app]);
+  const untrain = useCallback(() => {
+    if (!training) return;
+    setSession(training.real);
+    setTraining(null);
+    // A test mode's training tenant goes; the person's of the day stays till its reset.
+    if (login?.test) void fetch(base + "/_test/tenants/" + encodeURIComponent(training.tenant), { method: "DELETE" }).catch(() => {});
+  }, [base, training, login]);
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
   const [engineChecked, setEngineChecked] = useState(false);
@@ -338,7 +371,12 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
         onLogout={logout}
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
-      {login?.assistant && <AssistantChat api={api} />}
+      {login?.assistant && <AssistantChat api={api} tours={manifest.tours} />}
+      <Tours manifest={manifest} user={actAs ? actAs.id : (session.me ?? session.label ?? "")} screen={screen ?? ""} navigate={(s) => navigate(s, {})}
+        train={training ? undefined : train} training={training?.tour} untrain={untrain} />
+      {training && <div data-rr="training" role="status" style={{ position: "fixed", top: 0, left: "50%", transform: "translateX(-50%)", zIndex: 2700,
+        padding: "4px 14px", borderRadius: "0 0 8px 8px", background: "#fa8c16", color: "#fff", font: "600 13px/20px system-ui, sans-serif" }}>
+        {translate(lang, "training")}</div>}
       </BrandContext.Provider>
     </LangContext.Provider>
   );
@@ -589,3 +627,7 @@ function usePhoneOnReturn(base: string): PhoneStep | null {
   const [pending] = useState(phonePending);
   return usePhoneStep(base, pending);
 }
+
+// withTenant is core's: the phone's runtime moves to a training tenant the same way.
+export { withTenant };
+

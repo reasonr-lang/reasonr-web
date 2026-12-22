@@ -1,8 +1,8 @@
 // Sign-in (RFC §22): in the engine's test mode — "sign in as" an actor or a
 // role, in production — OIDC, the authorization code and PKCE.
-import { randomUUID, type ActAs, type Login, type Session } from "@tycheg/reasonr-core";
+import { randomUUID, type ActAs, type Login, type Session } from "@reasonr/core";
 
-export type { ActAs, Session } from "@tycheg/reasonr-core";
+export type { ActAs, Session } from "@reasonr/core";
 
 const key = "reasonr.session";
 

@@ -1,4 +1,4 @@
-// @tycheg/reasonr-vite holds a platform's own primitive implementations
+// @reasonr/vite holds a platform's own primitive implementations
 // (RFC §22, §33). The files <Primitive>.tsx of the implementation directory
 // export the primitive implementation by default; the plugin gathers them
 // into the virtual module virtual:reasonr/primitives — primitive name →

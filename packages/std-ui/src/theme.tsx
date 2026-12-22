@@ -10,7 +10,7 @@ import frFR from "antd/locale/fr_FR";
 import heIL from "antd/locale/he_IL";
 import ruRU from "antd/locale/ru_RU";
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { dir, useBrand, useLang } from "@tycheg/reasonr-runtime";
+import { dir, useBrand, useLang } from "@reasonr/runtime";
 
 /** The catalog's own words by language: its date pickers, its empty states. */
 const antLocales: Record<string, typeof enUS> = { ar: arEG, de: deDE, en: enUS, es: esES, fr: frFR, he: heIL, ru: ruRU };

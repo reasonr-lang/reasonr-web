@@ -3,7 +3,7 @@
 // balancer switches, a request fails or gets 502–504; the core repeats it,
 // a command with the same idempotency key, so the user sees no error.
 import { describe, expect, it } from "vitest";
-import { Api, withRetry } from "@tycheg/reasonr-core";
+import { Api, withRetry } from "@reasonr/core";
 
 const ok = (body: string) => new Response(body, { status: 200 });
 

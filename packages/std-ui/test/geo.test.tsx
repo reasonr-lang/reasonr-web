@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("maplibre-gl", () => ({ setWorkerUrl: () => {} }));
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { bounds, cells, edit, line, routes, zones } from "../src/geo";
 import { days, hexColor, permissionTree, scopeLabel } from "../src/inputs";
 import { cluster, type Point } from "../src/map";

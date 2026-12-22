@@ -2,8 +2,8 @@
 // with the manifest's key; in test mode without one, the device's token.
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 
 const P = primitives.DevicePushToken as (p: Record<string, unknown>) => React.ReactElement;
 const rr = { root: {} } as never;

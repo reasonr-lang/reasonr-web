@@ -41,3 +41,22 @@ describe("command arguments", () => {
     }
   });
 });
+
+describe("the training tenant (compiler plan 0059, R3)", () => {
+  it("asks for the person's tenant of a tour, then names it with every call, the credentials their own", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"tenant":"training-office-0123456789ab-20261222"}' })
+      .mockResolvedValue({ ok: true, status: 200, headers: { get: () => null }, text: async () => '{"status":"accepted"}' });
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const session = { authorization: "Bearer t0k", label: "Ann" };
+      const tenant = await new Api("http://h", session).training("Office", "FirstNote");
+      expect(fetch.mock.calls[0][0]).toBe("http://h/app/Office/_training");
+      expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ tour: "FirstNote" });
+      await new Api("http://h", { ...session, tenant }).command("Office", "Notes", 2, null, {});
+      expect(fetch.mock.calls[1][1].headers).toMatchObject({ Authorization: "Bearer t0k", "X-Reasonr-Tenant": tenant });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -3,7 +3,7 @@
 // messages as toasts.
 import { Button, Dropdown, Layout, Typography, theme as antTheme } from "antd";
 import { type ReactNode } from "react";
-import { languages as runtimeLanguages, useBrand, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
+import { languages as runtimeLanguages, useBrand, useLang, useT, type ShellProps } from "@reasonr/runtime";
 import { MenuMode } from "./menu";
 import { UiProvider, usePhone, useTheme, type Mode } from "./theme";
 

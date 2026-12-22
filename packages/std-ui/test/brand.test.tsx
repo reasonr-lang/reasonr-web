@@ -3,7 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import { theme as antTheme } from "antd";
 import { describe, expect, it } from "vitest";
-import { BrandContext, type Theme } from "@tycheg/reasonr-runtime";
+import { BrandContext, type Theme } from "@reasonr/runtime";
 import { UiProvider } from "../src/theme";
 
 function Tokens() {

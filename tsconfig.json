@@ -13,9 +13,9 @@
     "resolveJsonModule": true,
     "types": ["vite/client", "node"],
     "paths": {
-      "@tycheg/reasonr-core": ["./packages/core/src/index.ts"],
-      "@tycheg/reasonr-runtime": ["./packages/runtime/src/index.ts"],
-      "@tycheg/reasonr-std-ui": ["./packages/std-ui/src/index.tsx"]
+      "@reasonr/core": ["./packages/core/src/index.ts"],
+      "@reasonr/runtime": ["./packages/runtime/src/index.ts"],
+      "@reasonr/std-ui": ["./packages/std-ui/src/index.tsx"]
     }
   },
   "include": ["packages/*/src", "packages/*/test", "packages/vite/app", "app/src", "app/vite.config.ts", "vitest.config.ts"]

@@ -1,13 +1,13 @@
-module github.com/tycheg/reasonr-web/driver
+module github.com/reasonr-lang/reasonr-web/driver
 
 go 1.27.4
 
 require (
 	github.com/mxschmitt/playwright-go v0.6401.0
-	github.com/tycheg/reasonr-compiler v0.7.11
-	github.com/tycheg/reasonr-engine v0.7.11
-	github.com/tycheg/reasonr-engine/port v0.7.11
-	github.com/tycheg/reasonr-web/desktop v0.7.11
+	github.com/reasonr-lang/reasonr-compiler v0.7.11
+	github.com/reasonr-lang/reasonr-engine v0.7.11
+	github.com/reasonr-lang/reasonr-engine/port v0.7.11
+	github.com/reasonr-lang/reasonr-web/desktop v0.7.11
 )
 
 require (
@@ -18,4 +18,4 @@ require (
 
 // The desktop shell of the same repository: its tag desktop/vX.Y.Z comes
 // with the release (reasonr-release pins the require above).
-replace github.com/tycheg/reasonr-web/desktop => ../desktop
+replace github.com/reasonr-lang/reasonr-web/desktop => ../desktop

@@ -56,7 +56,7 @@ vi.mock("maplibre-gl", () => {
 });
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
 import { Map, points, rasterStyle } from "../src/map";
 
 describe("map", () => {

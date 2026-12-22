@@ -2,7 +2,7 @@
 // (and an input's element id, for its form label), a box is a div, a link
 // an anchor that navigates in place, the automatic UI plain HTML.
 import type { ReactNode } from "react";
-import { inputId, setHost, useLabel, type Attrs, type Host, type Item, type Node, type RR, type Value } from "@tycheg/reasonr-core";
+import { inputId, setHost, useLabel, type Attrs, type Host, type Item, type Node, type RR, type Value } from "@reasonr/core";
 
 function label(rr: string, value?: Value): Attrs {
   const a: Attrs = { "data-rr": rr };

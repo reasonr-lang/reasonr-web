@@ -2,7 +2,7 @@
 // values of the model types; enumerations show every value with captions.
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { primitives as std } from "@tycheg/reasonr-std-ui";
+import { primitives as std } from "@reasonr/std-ui";
 import { Primitives, leaf, samples, type UIProgram } from "../app/Primitives";
 
 const program: UIProgram = {

@@ -1,8 +1,8 @@
 // Tabs: each tab is a screen, and the open screen's tab is the active one.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 
 function show(screen: string) {
   const env = { api: {}, manifest: { lang: "en" }, view: { screen }, registry: primitives, params: {}, states: {} } as unknown as ScreenEnv;

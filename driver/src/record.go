@@ -12,10 +12,10 @@ import (
 	"strings"
 	"sync"
 
-	reasonr "github.com/tycheg/reasonr-compiler"
-	"github.com/tycheg/reasonr-engine/kind"
+	reasonr "github.com/reasonr-lang/reasonr-compiler"
+	"github.com/reasonr-lang/reasonr-engine/kind"
 
-	"github.com/tycheg/reasonr-web/driver/places"
+	"github.com/reasonr-lang/reasonr-web/driver/places"
 )
 
 // recorder writes the lessons' instructions from their runs (reasonrd test

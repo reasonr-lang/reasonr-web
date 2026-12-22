@@ -1,7 +1,7 @@
 // The inputs of a query's parameters above its rows: a table's, a list's,
 // a chart's.
 import { Space, Typography } from "antd";
-import type { Item } from "@tycheg/reasonr-runtime";
+import type { Item } from "@reasonr/runtime";
 
 export function Filters({ filters }: { filters?: Item[] }) {
   if (!filters?.length) return null;

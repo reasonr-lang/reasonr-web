@@ -14,7 +14,7 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 
-	"github.com/tycheg/reasonr-web/driver/places"
+	"github.com/reasonr-lang/reasonr-web/driver/places"
 )
 
 // Install installs the Playwright driver and Chromium; deps — the browser's
@@ -36,6 +36,9 @@ type browser struct {
 	// init runs in each page before the app's scripts: the desktop shell's
 	// bridge under --driver desktop.
 	init string
+	// tours: the pages start the tours of a first visit and of a flag by
+	// themselves (--tours); otherwise a test's page does not.
+	tours bool
 }
 
 func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
@@ -79,7 +82,7 @@ func (b *browser) open(_ context.Context, s places.Session) (places.Page, error)
 	session, _ := json.Marshal(s)
 	if err := bctx.AddInitScript(playwright.Script{Content: playwright.String(
 		"sessionStorage.setItem('reasonr.session', " + strconv.Quote(string(session)) + ");" +
-			"window.__reasonr = { inputs: {}, driven: true };" + b.init)}); err != nil {
+			"window.__reasonr = { inputs: {}, driven: true, tours: " + strconv.FormatBool(b.tours) + " };" + b.init)}); err != nil {
 		bctx.Close()
 		return nil, err
 	}
@@ -195,6 +198,27 @@ func (p *page_) Click(l places.Loc) error { return p.loc(l).Click() }
 func (p *page_) Type(l places.Loc, text string) error {
 	return p.loc(l).Locator("input").First().Fill(text)
 }
+
+// Text is the text the location's element shows (a tour's step).
+func (p *page_) Text(l places.Loc) (string, error) {
+	return p.loc(l).TextContent(playwright.LocatorTextContentOptions{Timeout: playwright.Float(500)})
+}
+
+// Enabled reports whether the location's button may be pressed.
+func (p *page_) Enabled(l places.Loc) bool {
+	ok, err := p.loc(l).IsEnabled(playwright.LocatorIsEnabledOptions{Timeout: playwright.Float(500)})
+	return err == nil && ok
+}
+
+// Signal tells the app a place's command ran: the event the tours' player
+// waits for (compiler plan 0059).
+func (p *page_) Signal(app, screen string, node int) error {
+	_, err := p.page.Evaluate(`(d) => dispatchEvent(new CustomEvent("reasonr:command", { detail: d }))`,
+		map[string]any{"app": app, "screen": screen, "node": node})
+	return err
+}
+
+var _ places.TourPage = (*page_)(nil)
 
 func (p *page_) Value(l places.Loc) (string, error) {
 	return p.loc(l).GetAttribute("data-rr-value")

@@ -4,7 +4,7 @@
 // browser per app and user.
 import { Input, Menu as AMenu, Typography, theme as antTheme } from "antd";
 import { useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { useScreen, useT, type Item } from "@tycheg/reasonr-runtime";
+import { useScreen, useT, type Item } from "@reasonr/runtime";
 import { MenuMode } from "./menu";
 
 /** The user's menu: pinned screens in order, and the groups they opened or closed. */

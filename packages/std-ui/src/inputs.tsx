@@ -4,7 +4,7 @@
 import { Button as AButton, Checkbox, ColorPicker, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
-import { humanize, useLang, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
+import { humanize, useLang, useScreen, useT, type FileValue } from "@reasonr/runtime";
 
 type Any = Record<string, any>;
 

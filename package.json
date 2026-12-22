@@ -2,7 +2,7 @@
   "name": "reasonr-web",
   "private": true,
   "type": "module",
-  "description": "The ReasonR web runtime and the standard primitive catalog (RFC \u00a722)",
+  "description": "The ReasonR web runtime and the standard primitive catalog (RFC §22)",
   "workspaces": [
     "packages/core",
     "packages/runtime",
@@ -23,6 +23,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",

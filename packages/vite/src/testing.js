@@ -7,7 +7,7 @@
 import { createElement } from "react";
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
-import { ScreenContext } from "@tycheg/reasonr-runtime";
+import { ScreenContext } from "@reasonr/runtime";
 
 /** Labels for UI tests whose values say what they mark: submit, input:<field>, item:<key>. */
 export function testRR(root = "root") {

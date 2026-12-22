@@ -2,8 +2,8 @@
 // name or the ISO code the model checks.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { countries, zones } from "../src/inputs";
 
 const rr = { root: {} } as never;

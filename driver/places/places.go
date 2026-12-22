@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	reasonr "github.com/tycheg/reasonr-compiler"
+	reasonr "github.com/reasonr-lang/reasonr-compiler"
 )
 
 // step is a test step in canonical JSON: the target, the passed arguments

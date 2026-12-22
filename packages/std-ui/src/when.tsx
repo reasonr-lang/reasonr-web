@@ -3,7 +3,7 @@
 // acting as a user (OpenAs).
 import { Button as AButton, Flex, Segmented, Select as ASelect } from "antd";
 import { useState } from "react";
-import { locale, openActingAs, useLang, useScreen, useT, type Item } from "@tycheg/reasonr-runtime";
+import { locale, openActingAs, useLang, useScreen, useT, type Item } from "@reasonr/runtime";
 
 type Any = Record<string, any>;
 

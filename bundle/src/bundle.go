@@ -1,5 +1,5 @@
-// Package bundle embeds the standard web runtime build: @tycheg/reasonr-runtime and
-// the standard catalog @tycheg/reasonr-std-ui (RFC §22).
+// Package bundle embeds the standard web runtime build: @reasonr/runtime and
+// the standard catalog @reasonr/std-ui (RFC §22).
 // `make web` builds it from app/ into dist/; the build is committed, so
 // `go install` gives a reasonrd with a UI without Node.
 //
@@ -11,7 +11,7 @@ import (
 	"embed"
 	"io/fs"
 
-	"github.com/tycheg/reasonr-engine/port/registry"
+	"github.com/reasonr-lang/reasonr-engine/port/registry"
 )
 
 //go:embed all:dist

@@ -1,4 +1,4 @@
-// The @tycheg/reasonr-vite plugin: primitive implementations are the
+// The @reasonr/vite plugin: primitive implementations are the
 // <Primitive>.tsx files of the implementation directory; tests next to them
 // are not in the build and the manifest.
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ function project() {
   return root;
 }
 
-describe("@tycheg/reasonr-vite", () => {
+describe("@reasonr/vite", () => {
   it("the build manifest: implementations without tests and stray files", () => {
     const root = project();
     const p = reasonr({ dir: "primitives" }) as unknown as Hooks;

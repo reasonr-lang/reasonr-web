@@ -4,7 +4,7 @@
 // texted. The app's own SignIn screen draws it when it takes phone; else
 // this plain form does.
 import { useEffect, useState } from "react";
-import { sessionHeader } from "@tycheg/reasonr-core";
+import { sessionHeader } from "@reasonr/core";
 
 /** PhoneStep is the phone sign-in under way: what the app's screen needs. */
 export interface PhoneStep {

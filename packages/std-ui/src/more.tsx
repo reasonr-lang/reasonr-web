@@ -2,7 +2,7 @@
 // countdowns, numbers, charts, timelines and files.
 import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { deviceToken, fileToken, pushSubscription, translate, useLabel, useLang, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
+import { deviceToken, fileToken, pushSubscription, translate, useLabel, useLang, useScreen, useT, type FileValue, type Page, type RowItem } from "@reasonr/runtime";
 
 type Any = Record<string, any>;
 

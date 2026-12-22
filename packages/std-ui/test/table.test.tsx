@@ -2,8 +2,8 @@
 // query's @sorts; the order's input is not a filter.
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ScreenContext, type Paging, type RR, type ScreenEnv, type Sorting } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type Paging, type RR, type ScreenEnv, type Sorting } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 
 const rr: RR = { root: { "data-rr": "table" }, submit: {}, open: {}, more: { "data-rr-more": "" }, input: () => ({}), result: () => ({}), item: () => ({}) };
 

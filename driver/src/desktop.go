@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"sync"
 
-	reasonr "github.com/tycheg/reasonr-compiler"
-	"github.com/tycheg/reasonr-engine/kind"
+	reasonr "github.com/reasonr-lang/reasonr-compiler"
+	"github.com/reasonr-lang/reasonr-engine/kind"
 
-	"github.com/tycheg/reasonr-web/desktop/shell"
+	"github.com/reasonr-lang/reasonr-web/desktop/shell"
 )
 
 // Desktop is the --driver desktop driver (compiler plan 0053, U5): the

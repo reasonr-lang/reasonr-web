@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	reasonr "github.com/tycheg/reasonr-compiler"
+	reasonr "github.com/reasonr-lang/reasonr-compiler"
 )
 
 // TestSystem: a role of an external system and a role no app admits act

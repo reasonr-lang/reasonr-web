@@ -3,7 +3,7 @@
 // for an app without a session; the portal's choice signs in.
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App, signInAs, type PortalProps } from "@tycheg/reasonr-runtime";
+import { App, signInAs, type PortalProps } from "@reasonr/runtime";
 import { loadActAs, loadSession, saveActAs, saveSession, takeSession } from "../src/session";
 
 let login: Record<string, unknown> = {};

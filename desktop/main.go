@@ -30,7 +30,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 
-	"github.com/tycheg/reasonr-web/desktop/shell"
+	"github.com/reasonr-lang/reasonr-web/desktop/shell"
 )
 
 // Config is the app a build opens (desktop.json beside the binary or the

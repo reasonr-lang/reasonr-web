@@ -111,6 +111,12 @@ export interface Host {
   Auto: ComponentType<Record<string, any>>;
   /** save gives the user a downloaded file (a report's export, plan 0047): the browser's download, the phone's share sheet. */
   save?(file: Blob, name: string): Promise<void>;
+  /**
+   * Hint holds a node with a @hint (compiler plan 0059): the phone's marks
+   * it in the help mode; none — the node's root carries the hint alone
+   * (data-rr-hint), which the web's help mode finds.
+   */
+  Hint?: ComponentType<{ hint: string; children?: ReactNode }>;
 }
 
 let defaultHost: Host | undefined;
@@ -280,7 +286,8 @@ export function inputId(label: string): string {
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
   return {
-    root: place && n.place ? attrs(env, "place:" + place) : {},
+    // A node's @hint goes on its root for the help mode (compiler plan 0059).
+    root: { ...(place && n.place ? attrs(env, "place:" + place) : {}), ...(n.hint ? { "data-rr-hint": n.hint } : {}) },
     submit: attrs(env, "submit:" + place),
     open: attrs(env, "open:" + place),
     more: attrs(env, "more:" + place),
@@ -314,6 +321,12 @@ export function renderNodes(env: ScreenEnv, nodes: Node[] | undefined, s: Scope)
 
 export function renderNode(env: ScreenEnv, n: Node, s: Scope): ReactNode {
   if (!visible(env, n, s)) return null;
+  const Hint = n.hint ? hostOf(env).Hint : undefined;
+  if (Hint) return <Hint key={n.id} hint={n.hint!}>{nodeOf(env, n, s)}</Hint>;
+  return nodeOf(env, n, s);
+}
+
+function nodeOf(env: ScreenEnv, n: Node, s: Scope): ReactNode {
   switch (n.kind) {
     case "screen":
       return <EmbeddedScreen key={n.id} env={env} n={n} s={s} />;
@@ -576,7 +589,12 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     }
     return out;
   };
+  // An argument the scope does not have yet, of a type that takes no none
+  // (a card beside a list, no row opened): the node waits, as the server's
+  // data left it.
+  const waits = () => (n.bind?.args ?? []).some((a) => a.from !== "primitive" && !a.input && !a.type.endsWith("?") && resolve(env, a, s) === undefined);
   const refetch = async (cursor: string | null, append: boolean, values?: Record<string, Value>, num?: number) => {
+    if (waits()) return;
     setLoading(true);
     try {
       const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values, num), { after: env.after?.() });
@@ -752,6 +770,16 @@ function message(env: ScreenEnv, e: BusinessError | Notification, t: (key: strin
     model === undefined && ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v));
 }
 
+// inputNode is a form's input of a parameter, in a section of it too.
+function inputNode(list: Node[] | undefined, field: string): Node | undefined {
+  for (const c of list ?? []) {
+    if (c.kind === "field" && c.field === field) return c;
+    const inner = c.kind === "primitive" && !c.bind ? inputNode(c.children, field) : undefined;
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
 function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const form = useForm(n, s, false);
   const [busy, setBusy] = useState(false);
@@ -764,7 +792,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     const path = e.args?.path;
     if (e.name !== "invalidArgument" || typeof path !== "string" || !path) return message(env, e, t);
     const head = path.split(/[.[]/)[0];
-    const f = (n.children ?? []).find((c) => c.kind === "field" && c.field === head);
+    const f = inputNode(n.children, head);
     return `${f?.label ?? humanize(head)}: ${t("rule." + String(e.args?.rule ?? ""))}`;
   };
   const submit = async (): Promise<boolean> => {

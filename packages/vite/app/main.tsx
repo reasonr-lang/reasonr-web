@@ -5,11 +5,11 @@
 // app gets only its catalog's styles. The automatic UI draws a primitive
 // without an implementation. In reasonr-ui dev /ui/_primitives is the
 // primitives page on values of the model types. The sign-in portal is the
-// authentication module's (@tycheg/reasonr-auth-web).
+// authentication module's (@reasonr/auth-web).
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { App, type Registry, type ShellProps, type SignInProps } from "@tycheg/reasonr-runtime";
-import { Portal } from "@tycheg/reasonr-auth-web";
+import { App, type Registry, type ShellProps, type SignInProps } from "@reasonr/runtime";
+import { Portal } from "@reasonr/auth-web";
 import catalogs from "virtual:reasonr/catalogs";
 
 interface Catalog {
@@ -20,7 +20,7 @@ interface Catalog {
 
 /** The standard catalog with the platform's own implementations over it. */
 const standard = (): Promise<Catalog> =>
-  Promise.all([import("@tycheg/reasonr-std-ui"), import("virtual:reasonr/primitives")]).then(([std, own]) => ({
+  Promise.all([import("@reasonr/std-ui"), import("virtual:reasonr/primitives")]).then(([std, own]) => ({
     primitives: { ...std.primitives, ...own.default },
     Shell: std.Shell,
   }));

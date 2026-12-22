@@ -2,8 +2,8 @@
 // charts, timelines and files.
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { ScreenContext, type ScreenEnv } from "@reasonr/runtime";
+import { primitives } from "@reasonr/std-ui";
 import { fileOf, left, size, stateTone } from "../src/more";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });

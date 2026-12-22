@@ -3,9 +3,9 @@
 // serves it at /ui/ without ingress.ui.dir.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "@tycheg/reasonr-runtime";
-import { primitives, Shell } from "@tycheg/reasonr-std-ui";
-import { Portal } from "@tycheg/reasonr-auth-web";
+import { App } from "@reasonr/runtime";
+import { primitives, Shell } from "@reasonr/std-ui";
+import { Portal } from "@reasonr/auth-web";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -2,7 +2,7 @@
 // be cleared.
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { primitives } from "@tycheg/reasonr-std-ui";
+import { primitives } from "@reasonr/std-ui";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });
 const bases = [{ baseId: "b1", name: "North Lamar" }, { baseId: "b2", name: "Round Rock" }];

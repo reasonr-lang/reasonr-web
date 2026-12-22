@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Basis** | [Roadmap](https://github.com/tycheg/reasonr-compiler/blob/main/docs/roadmap.md), §1; its remaining parts are [plan 0053](https://github.com/tycheg/reasonr-compiler/blob/main/docs/plans/0053-apps.md) (§2 item 6). The author's requirements of 2026-11-29 for the pilot (Fareline): the UI of ReasonR is weak; the pilot's apps must look good:<ul><li>an office for staff;</li><li>a driver app and a rider app on phones;</li><li>a business portal.</li></ul>English by default with a German translation; money in dollars and cents |
+| **Basis** | [Roadmap](https://github.com/reasonr-lang/reasonr-compiler/blob/main/docs/roadmap.md), §1; its remaining parts are [plan 0053](https://github.com/reasonr-lang/reasonr-compiler/blob/main/docs/plans/0053-apps.md) (§2 item 6). The author's requirements of 2026-11-29 for the pilot (Fareline): the UI of ReasonR is weak; the pilot's apps must look good:<ul><li>an office for staff;</li><li>a driver app and a rider app on phones;</li><li>a business portal.</li></ul>English by default with a German translation; money in dollars and cents |
 | **Status** | Approved 2026-11-29; [progress](0033-platform-ui-progress.md) |
 | **Branch** | `pilot-features` |
 

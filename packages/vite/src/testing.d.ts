@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import type { RenderResult } from "@testing-library/react";
 import type { Mock } from "vitest";
-import type { Api, Item, Msg, RR, ScreenEnv, TypeView, Value } from "@tycheg/reasonr-runtime";
+import type { Api, Item, Msg, RR, ScreenEnv, TypeView, Value } from "@reasonr/runtime";
 
 /** Labels for UI tests whose values say what they mark: submit, input:<field>, item:<key>. */
 export function testRR(root?: string): RR;

@@ -2,7 +2,7 @@
 // that records navigation.
 import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { useScreen } from "@tycheg/reasonr-runtime";
+import { useScreen } from "@reasonr/runtime";
 import { renderOnScreen, testCommand, testItems, testRR, testScreen } from "../src/testing";
 
 afterEach(cleanup);
@@ -12,7 +12,7 @@ function Go() {
   return <button onClick={() => env.navigate("Riders.RiderAccount", { tab: "profile" })}>{env.manifest.screens["Riders.RiderAccount"]}</button>;
 }
 
-describe("@tycheg/reasonr-vite/testing", () => {
+describe("@reasonr/vite/testing", () => {
   it("labels say what they mark", () => {
     const rr = testRR("card");
     expect(rr.root).toEqual({ "data-rr": "card" });
