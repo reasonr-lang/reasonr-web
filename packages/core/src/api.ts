@@ -424,6 +424,26 @@ export class Api {
     return () => stop.abort();
   }
 
+  /**
+   * streamText subscribes to an external system's stream for a record (plan
+   * 0065): the text as the system sends it, from now on; the returned
+   * function stops it. Nothing is kept: the system's answer is the field.
+   */
+  streamText(app: string, system: string, stream: string, key: Value, onText: (text: string) => void): () => void {
+    const path =
+      `/app/${encodeURIComponent(app)}/_streams/${encodeURIComponent(system)}/${encodeURIComponent(stream)}` +
+      `?key=${encodeURIComponent(JSON.stringify(key))}`;
+    return this.stream(path, (e) => {
+      if (e.event !== "text") return;
+      try {
+        const t = (JSON.parse(e.data) as { text?: unknown }).text;
+        if (typeof t === "string") onText(t);
+      } catch {
+        // a malformed chunk is dropped: the answer brings the whole text
+      }
+    });
+  }
+
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */
   /**
    * subscribe listens to the caller's notifications and, with onChange, to

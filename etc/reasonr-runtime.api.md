@@ -67,6 +67,7 @@ export class Api {
     screen(app: string, name: string, hash: string): Promise<Screen_2>;
     // (undocumented)
     session: Session | null;
+    streamText(app: string, system: string, stream: string, key: Value, onText: (text: string) => void): () => void;
     subscribe(on: (n: Notification_2) => void, onChange?: (position: number, types?: string[]) => void): () => void;
     training(app: string, tour: string): Promise<string>;
     upload(file: Blob, name: string, target?: string): Promise<UploadedFile>;
@@ -743,6 +744,7 @@ export interface PrimValue {
     query?: Bind;
     // (undocumented)
     screen?: string;
+    stream?: Bind;
     // (undocumented)
     value?: Expr;
 }

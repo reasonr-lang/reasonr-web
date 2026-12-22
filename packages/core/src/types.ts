@@ -54,6 +54,8 @@ export interface PrimValue {
   /** A command the primitive calls for a row of its data with the values provided names, in order. */
   command?: Bind;
   provided?: string[];
+  /** An external system's stream (plan 0065): the primitive subscribes with the key its args give. */
+  stream?: Bind;
   field?: string;
   screen?: string;
 }

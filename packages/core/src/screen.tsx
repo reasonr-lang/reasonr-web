@@ -365,6 +365,17 @@ function structure(env: ScreenEnv, n: Node, s: Scope, t: (key: string) => string
     // A field's accessor carries its path: a chart names its series by it.
     else if (pv.field) props[name] = Object.assign((row: Value) => get(row, pv.field), { field: pv.field });
     else if (pv.screen) props[name] = () => env.navigate(pv.screen!, {});
+    else if (pv.stream) {
+      // An external system's stream (plan 0065): the key from the scopes,
+      // the text to the primitive until it stops the subscription.
+      const b = pv.stream;
+      props[name] = (onText: (text: string) => void): (() => void) => {
+        const a = b.args?.[0];
+        const key = a ? resolve(env, a, s) : undefined;
+        if (key === undefined || key === null) return () => {};
+        return env.api.streamText(env.manifest.app, b.type, b.method, key, onText);
+      };
+    }
     else if (pv.query) {
       props[name] = async (...values: Value[]) => {
         const q = pv.query!;
