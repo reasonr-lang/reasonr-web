@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AssistantChat } from "./assistant";
 import { Tours } from "./tours";
-import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Tour, type Value } from "@reasonr/core";
+import { Api, ApiError, BrandContext, LangContext, formatMessage, ScreenView, detectLang, dir, humanize, pickLang, savedLang, setServedTexts, translate, useLang, randomUUID, receipt, renderRoot, saveLang, sendReceipts, withTenant, type Lang, type Login, type Manifest, type Msg, type Node, type Registry, type Screen, type ScreenData, type ScreenEnv, type Tour, type Value } from "@reasonr/core";
 import {
   engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
   saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
@@ -628,11 +628,6 @@ function usePhoneOnReturn(base: string): PhoneStep | null {
   return usePhoneStep(base, pending);
 }
 
-// withTenant is a test sign-in in another data tenant: its tenant= part
-// replaced or added.
-export function withTenant(authorization: string, tenant: string): string {
-  // Its parts go by commas or spaces, as the engine reads them.
-  const parts = authorization.slice("Test ".length).split(/[\s,]+/).filter((p) => p && !p.startsWith("tenant="));
-  return "Test " + ["tenant=" + tenant, ...parts].join(", ");
-}
+// withTenant is core's: the phone's runtime moves to a training tenant the same way.
+export { withTenant };
 

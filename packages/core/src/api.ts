@@ -129,6 +129,13 @@ export function userZone(): string {
 /** tenantHeader names the person's training tenant a call goes to (compiler plan 0059, R3). */
 export const tenantHeader = "X-Reasonr-Tenant";
 
+/** withTenant is a test sign-in in another data tenant: its tenant= part replaced or added. */
+export function withTenant(authorization: string, tenant: string): string {
+  // Its parts go by commas or spaces, as the engine reads them.
+  const parts = authorization.slice("Test ".length).split(/[\s,]+/).filter((p) => p && !p.startsWith("tenant="));
+  return "Test " + ["tenant=" + tenant, ...parts].join(", ");
+}
+
 /** modelHeader names the model an app API answer comes from. */
 export const modelHeader = "Reasonr-Model";
 
