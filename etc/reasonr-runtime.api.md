@@ -1171,6 +1171,9 @@ export const webHost: Host;
 export function withRetry(send: () => Promise<Response>, waits?: number[]): Promise<Response>;
 
 // @public
+export function withTenant(authorization: string, tenant: string): string;
+
+// @public
 export function wsCredentials(authorization: string): string;
 
 // @public
