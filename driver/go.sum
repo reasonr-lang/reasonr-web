@@ -10,6 +10,12 @@ github.com/mxschmitt/playwright-go v0.6401.0 h1:PQbHqgzMQiY6pq8YsBBM5AXYnOs9Tnly
 github.com/mxschmitt/playwright-go v0.6401.0/go.mod h1:vLBP2yVO1gokUlb9ENA+YE3VQaVqf2A9BGxcb7aPjMI=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
+github.com/reasonr-lang/reasonr-compiler v0.8.0 h1:8WkuXifChgMbQP86uCvkEpapEk0sceIDF+6CffdBoDQ=
+github.com/reasonr-lang/reasonr-compiler v0.8.0/go.mod h1:G9ThrWDkikk8MEJiNjXkv0Vmyu1R8EsTS4Nb0iEZU3E=
+github.com/reasonr-lang/reasonr-engine v0.8.0 h1:8sQWcx/I5QJL8VcqDg34Zgu2CnEVarjbViJO6xqv00o=
+github.com/reasonr-lang/reasonr-engine v0.8.0/go.mod h1:xO1AAAX7onWhhCO14uSFU4TFsNYpedYL9ouQJCuUi8E=
+github.com/reasonr-lang/reasonr-engine/port v0.8.0 h1:+jBqkDw6Lgd3US7ORkZ6LGb+n3orFD9qP1mn3S09MS8=
+github.com/reasonr-lang/reasonr-engine/port v0.8.0/go.mod h1:Ngn/lvwS6oFU4aDaT2Lh0hIF7vocvRelQGr/LLQUbOg=
 github.com/stretchr/testify v1.8.4 h1:CcVxjf3Q8PM0mHUKJCdn+eZZtm5yQwehR5yeSVQQcUk=
 github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
 github.com/wailsapp/wails/v3 v3.1.0 h1:ld0AXSicXiTTsIvmTq3qNn9FzCP8vIHRSJdkRLgaAo8=
