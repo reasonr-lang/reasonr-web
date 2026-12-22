@@ -3,7 +3,7 @@
 // help menu starts a tour again and shows the hints.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commandEvent, tourEvent, type Manifest } from "../../core/src";
+import { commandEvent, keepTours, mergeMarks, tourEvent, type Manifest } from "../../core/src";
 import { anchorOf, startable, Tours } from "../src/tours";
 import { withTenant } from "../src/App";
 
@@ -107,6 +107,29 @@ describe("tours", () => {
     expect(document.querySelector('[data-rr="tour:step"]')).toBeNull();
     act(() => { dispatchEvent(new CustomEvent(tourEvent, { detail: { name: "ByHand" } })); });
     expect(screen.getByText("Only from the menu")).toBeTruthy();
+  });
+
+  it("keeps the progress in the model when the app has TourProgress: waits for it, records each tour and what the device took meanwhile", async () => {
+    localStorage.setItem("reasonr.tours.Office.dan", JSON.stringify({ done: ["ByHand"], skipped: [] }));
+    let answer: (v: { done: string[]; skipped: string[] }) => void = () => {};
+    const save = vi.fn(async () => true);
+    const stop = keepTours({ load: () => new Promise((r) => (answer = r)), save });
+    render(<Tours manifest={manifest} user="dan" screen="Booking.Rides" navigate={() => {}} />);
+    // Taken on another device: it does not start here.
+    expect(document.querySelector('[data-rr="tour:step"]')).toBeNull();
+    await act(async () => answer({ done: ["FirstLook"], skipped: [] }));
+    expect(save).toHaveBeenCalledWith("ByHand", false);
+    expect(screen.getByText("Tips are new")).toBeTruthy();
+    fireEvent.click(screen.getByText("Skip"));
+    expect(save).toHaveBeenCalledWith("Tips", true);
+    stop();
+  });
+
+  it("merges the device's marks with the model's", () => {
+    expect(mergeMarks({ done: ["A"], skipped: ["B", "C"] }, { done: ["C"], skipped: [] })).toEqual({
+      marks: { done: ["C", "A"], skipped: ["B"] },
+      missing: [{ tour: "A", skipped: false }, { tour: "B", skipped: true }],
+    });
   });
 
   it("signs in to another data tenant with the same roles", () => {

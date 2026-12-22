@@ -2,15 +2,17 @@
 // on a person's first visit of the app or when its flag turns on for them,
 // or from the help menu; each step shows its text beside the node it
 // points at, a step that acts waits for the person's command. The help
-// mode marks every node with a hint; a click shows it.
+// mode marks every node with a hint; a click shows it. The progress is the
+// browser's, and the model's too when the app has TourProgress beside the
+// menu (compiler plan 0059, R4): the player merges both.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commandEvent, receipt, tourEvent, toursStartThemselves, type CommandDone, type Manifest, type Tour } from "@reasonr/core";
+import {
+  commandEvent, mergeMarks, onTourKeeper, receipt, tourEvent, tourKeeper, toursStartThemselves,
+  type CommandDone, type Manifest, type Tour, type TourKeeper, type TourMarks,
+} from "@reasonr/core";
 
 /** The tours a person finished or skipped, by app: kept in the browser. */
-interface Progress {
-  done: string[];
-  skipped: string[];
-}
+type Progress = TourMarks;
 
 function progressKey(app: string, user: string): string {
   return "reasonr.tours." + app + "." + user;
@@ -97,16 +99,48 @@ export function Tours({ manifest, user, screen, navigate, train, training, untra
   const [help, setHelp] = useState(false);
   const [, redraw] = useState(0);
 
+  // The model's progress (TourProgress beside the menu): not the training
+  // tenant's, whose tours are recorded at home when the person is back. A
+  // tour does not start by itself before the keeper answered.
+  const [keeper, setKeeper] = useState<TourKeeper | null>(() => tourKeeper());
+  useEffect(() => {
+    setKeeper(tourKeeper());
+    return onTourKeeper(() => setKeeper(tourKeeper()));
+  }, []);
+  const kept = training ? null : keeper;
+  const [syncedWith, setSyncedWith] = useState<TourKeeper | null | undefined>(undefined);
+  useEffect(() => {
+    if (!kept) {
+      setSyncedWith(null);
+      return;
+    }
+    let gone = false;
+    kept.load()
+      .then((remote) => {
+        if (gone) return;
+        const { marks, missing } = mergeMarks(loadProgress(manifest.app, user), { done: remote.done ?? [], skipped: remote.skipped ?? [] });
+        setProgress(marks);
+        saveProgress(manifest.app, user, marks);
+        for (const m of missing) kept.save(m.tour, m.skipped).catch(() => {});
+      })
+      .catch((e) => console.warn("the tours' progress:", e))
+      .finally(() => !gone && setSyncedWith(kept));
+    return () => {
+      gone = true;
+    };
+  }, [kept, manifest.app, user]);
+  const synced = syncedWith === kept;
+
   // A tour starts by itself once: on the first visit, or its flag turned on.
   useEffect(() => {
-    if (tour || !toursStartThemselves()) return;
+    if (tour || !synced || !toursStartThemselves()) return;
     const next = startable(tours, manifest.features ?? [], progress)[0];
     if (next) {
       setTour(next);
       setStep(0);
       setActed(false);
     }
-  }, [tours, manifest.features, progress, tour]);
+  }, [tours, manifest.features, progress, tour, synced]);
 
   const finish = useCallback((how: "done" | "skipped") => {
     if (!tour) return;
@@ -114,9 +148,10 @@ export function Tours({ manifest, user, screen, navigate, train, training, untra
     receipt("tour", `${tour.name}#${how}`); // where people leave a tour (compiler plan 0059, R4)
     setProgress(p);
     saveProgress(manifest.app, user, p);
+    kept?.save(tour.name, how === "skipped").catch(() => {});
     setTourState(null);
     if (training) untrain?.();
-  }, [tour, progress, manifest.app, user, training, untrain]);
+  }, [tour, progress, manifest.app, user, training, untrain, kept]);
 
   // The assistant offers a tour: it starts at once.
   useEffect(() => {

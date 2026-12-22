@@ -406,6 +406,9 @@ export interface Item {
 }
 
 // @public
+export function keepTours(k: TourKeeper): () => void;
+
+// @public
 export type Lang = string;
 
 // @public (undocumented)
@@ -497,6 +500,15 @@ export interface MapTiles {
     styleDark?: string;
     tiles?: string;
 }
+
+// @public
+export function mergeMarks(device: TourMarks, kept: TourMarks): {
+    marks: TourMarks;
+    missing: {
+        tour: string;
+        skipped: boolean;
+    }[];
+};
 
 // @public (undocumented)
 export interface Message {
@@ -595,6 +607,9 @@ export { Notification_2 as Notification }
 
 // @public
 export function onCommandDone(fn: (d: CommandDone) => void): () => void;
+
+// @public
+export function onTourKeeper(w: () => void): () => void;
 
 // @public
 export function openActingAs(base: string, app: string, id: string, label: string): void;
@@ -1030,6 +1045,25 @@ export interface Tour {
 
 // @public
 export const tourEvent = "reasonr:tour";
+
+// @public
+export interface TourKeeper {
+    // (undocumented)
+    load(): Promise<TourMarks>;
+    // (undocumented)
+    save(tour: string, skipped: boolean): Promise<boolean>;
+}
+
+// @public
+export function tourKeeper(): TourKeeper | null;
+
+// @public
+export interface TourMarks {
+    // (undocumented)
+    done: string[];
+    // (undocumented)
+    skipped: string[];
+}
 
 // @public
 export function toursStartThemselves(): boolean;

@@ -12,6 +12,7 @@ export {
 } from "./screen";
 export { drivenByTest, receipt, sendReceipts, toursStartThemselves, type Receipt } from "./receipts";
 export { detectLang, deviceLang, dir, formatMessage, formatValue, humanize, LangContext, languages, locale, permissionLabel, pickLang, saveLang, savedLang, setServedTexts, translate, useLang, useT, type Lang, type LangState } from "./i18n";
+export { keepTours, mergeMarks, onTourKeeper, tourKeeper, type TourKeeper, type TourMarks } from "./tours";
 export { randomUUID } from "./uuid";
 export { applyRowPatch, applyScreenPatch, parseSSE, type RowPatch, type ScreenPatch, type SSEvent } from "./live";
 export type * from "./types";
