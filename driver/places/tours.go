@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -39,6 +41,8 @@ type Tours struct {
 	Highlight bool
 	Timeout   time.Duration
 	Out       io.Writer
+	// Artifacts is the directory of a failed tour's screenshot; "" — none.
+	Artifacts string
 }
 
 // Play plays every tour: signed in with the tour's first role in an
@@ -99,6 +103,18 @@ func (ts Tours) play(ctx context.Context, t reasonr.UITour) (string, int) {
 	if !ok {
 		return "the " + ts.Platform + " driver plays no tours", 0
 	}
+	msg, step := ts.steps(p, t)
+	if msg != "" && ts.Artifacts != "" {
+		file := filepath.Join(ts.Artifacts, "tour-"+t.Name+".png")
+		if err := os.MkdirAll(ts.Artifacts, 0o755); err == nil && p.Screenshot(file) == nil {
+			msg += " (" + file + ")"
+		}
+	}
+	return msg, step
+}
+
+// steps plays a tour's steps on its page.
+func (ts Tours) steps(p TourPage, t reasonr.UITour) (string, int) {
 	if err := p.Goto("/ui/" + t.App); err != nil {
 		return "opening the app: " + err.Error(), 0
 	}
@@ -147,9 +163,18 @@ func (ts Tours) play(ctx context.Context, t reasonr.UITour) (string, int) {
 			return "Next: " + err.Error(), i + 1
 		}
 	}
-	// The end: the panel goes, the app is home again.
+	// The end: its panel goes — another tour a first visit starts may
+	// follow —, the app is home again.
+	mine := func() bool {
+		if p.Count(Loc{Label: "tour:step"}) == 0 {
+			return false
+		}
+		s, err := p.Text(Loc{Label: "tour:text"})
+		s = strings.TrimSpace(s)
+		return err != nil || slices.ContainsFunc(t.Steps, func(st reasonr.UITourStep) bool { return s == st.Text || s == st.Then })
+	}
 	deadline := time.Now().Add(ts.Timeout)
-	for p.Count(Loc{Label: "tour:step"}) > 0 || ts.Training && acts && p.Count(Loc{Label: "training"}) > 0 {
+	for mine() || ts.Training && acts && p.Count(Loc{Label: "training"}) > 0 {
 		if time.Now().After(deadline) {
 			return "its end does not bring the app back", len(t.Steps)
 		}

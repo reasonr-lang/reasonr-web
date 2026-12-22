@@ -89,7 +89,7 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 	r.Start()
 	if e.tours {
 		tours := places.Tours{UI: m.UI(), Schema: m.Schema(), API: api, Open: b.open, Platform: "web", Training: true, Highlight: true,
-			Timeout: e.timeout, Out: os.Stderr}
+			Timeout: e.timeout, Out: os.Stderr, Artifacts: e.artifacts}
 		n, played := tours.Play(context.Background())
 		if n > 0 {
 			return kind.TestRuns{}, fmt.Errorf("%d problems in the tours", n)
