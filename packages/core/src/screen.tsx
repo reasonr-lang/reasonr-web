@@ -111,6 +111,12 @@ export interface Host {
   Auto: ComponentType<Record<string, any>>;
   /** save gives the user a downloaded file (a report's export, plan 0047): the browser's download, the phone's share sheet. */
   save?(file: Blob, name: string): Promise<void>;
+  /**
+   * Hint holds a node with a @hint (compiler plan 0059): the phone's marks
+   * it in the help mode; none — the node's root carries the hint alone
+   * (data-rr-hint), which the web's help mode finds.
+   */
+  Hint?: ComponentType<{ hint: string; children?: ReactNode }>;
 }
 
 let defaultHost: Host | undefined;
@@ -315,6 +321,12 @@ export function renderNodes(env: ScreenEnv, nodes: Node[] | undefined, s: Scope)
 
 export function renderNode(env: ScreenEnv, n: Node, s: Scope): ReactNode {
   if (!visible(env, n, s)) return null;
+  const Hint = n.hint ? hostOf(env).Hint : undefined;
+  if (Hint) return <Hint key={n.id} hint={n.hint!}>{nodeOf(env, n, s)}</Hint>;
+  return nodeOf(env, n, s);
+}
+
+function nodeOf(env: ScreenEnv, n: Node, s: Scope): ReactNode {
   switch (n.kind) {
     case "screen":
       return <EmbeddedScreen key={n.id} env={env} n={n} s={s} />;

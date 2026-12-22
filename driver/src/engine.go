@@ -88,10 +88,13 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 	}
 	r.Start()
 	if e.tours {
-		if n := playTours(context.Background(), b, m.UI(), m.Schema(), api, e.timeout, os.Stderr); n > 0 {
+		tours := places.Tours{UI: m.UI(), Schema: m.Schema(), API: api, Open: b.open, Platform: "web", Training: true, Highlight: true,
+			Timeout: e.timeout, Out: os.Stderr}
+		n, played := tours.Play(context.Background())
+		if n > 0 {
 			return kind.TestRuns{}, fmt.Errorf("%d problems in the tours", n)
 		}
-		fmt.Fprintf(os.Stderr, "%d tours played\n", len(m.UI().Tours))
+		fmt.Fprintf(os.Stderr, "%d tours played\n", played)
 		return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Pick: func(context.Context, []kind.TestEntry) (int, error) { return -1, nil }}, nil
 	}
 	// The places no step went through: reasonrd test --coverage ui reports them.

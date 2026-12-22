@@ -234,6 +234,9 @@ export interface CommandDone {
 }
 
 // @public
+export function commandDone(done: CommandDone): void;
+
+// @public
 export const commandEvent = "reasonr:command";
 
 // @public
@@ -330,6 +333,10 @@ export interface Host {
     Auto: ComponentType<Record<string, any>>;
     Box: ComponentType<{
         attrs?: Attrs;
+        children?: ReactNode;
+    }>;
+    Hint?: ComponentType<{
+        hint: string;
         children?: ReactNode;
     }>;
     inputLabel(rr: string): Attrs;

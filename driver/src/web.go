@@ -199,6 +199,27 @@ func (p *page_) Type(l places.Loc, text string) error {
 	return p.loc(l).Locator("input").First().Fill(text)
 }
 
+// Text is the text the location's element shows (a tour's step).
+func (p *page_) Text(l places.Loc) (string, error) {
+	return p.loc(l).TextContent(playwright.LocatorTextContentOptions{Timeout: playwright.Float(500)})
+}
+
+// Enabled reports whether the location's button may be pressed.
+func (p *page_) Enabled(l places.Loc) bool {
+	ok, err := p.loc(l).IsEnabled(playwright.LocatorIsEnabledOptions{Timeout: playwright.Float(500)})
+	return err == nil && ok
+}
+
+// Signal tells the app a place's command ran: the event the tours' player
+// waits for (compiler plan 0059).
+func (p *page_) Signal(app, screen string, node int) error {
+	_, err := p.page.Evaluate(`(d) => dispatchEvent(new CustomEvent("reasonr:command", { detail: d }))`,
+		map[string]any{"app": app, "screen": screen, "node": node})
+	return err
+}
+
+var _ places.TourPage = (*page_)(nil)
+
 func (p *page_) Value(l places.Loc) (string, error) {
 	return p.loc(l).GetAttribute("data-rr-value")
 }

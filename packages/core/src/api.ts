@@ -245,9 +245,7 @@ export class Api {
     if (result.status === "accepted") {
       // A tour's step that waits for the person hears of it (compiler plan
       // 0059): a window event on the web, the listeners on the phone too.
-      const done: CommandDone = { app, screen, node };
-      if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: done }));
-      for (const f of commandListeners) f(done);
+      commandDone({ app, screen, node });
     }
     return result;
   }
@@ -547,6 +545,16 @@ export function traceparent(): string {
 export const commandEvent = "reasonr:command";
 
 const commandListeners = new Set<(d: CommandDone) => void>();
+
+/**
+ * commandDone tells the tours a place's command was accepted: a window
+ * event on the web, the listeners on the phone too. A UI test's driver
+ * calls it for a tour's step whose inputs a person fills.
+ */
+export function commandDone(done: CommandDone): void {
+  if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent<CommandDone>(commandEvent, { detail: done }));
+  for (const f of commandListeners) f(done);
+}
 
 /** onCommandDone calls fn with each place's command accepted, where there are no window events (React Native); it returns the unsubscribe. */
 export function onCommandDone(fn: (d: CommandDone) => void): () => void {
