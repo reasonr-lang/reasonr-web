@@ -4,10 +4,10 @@ go 1.27.4
 
 require (
 	github.com/mxschmitt/playwright-go v0.6401.0
-	github.com/reasonr-lang/reasonr-compiler v0.7.11
-	github.com/reasonr-lang/reasonr-engine v0.7.11
-	github.com/reasonr-lang/reasonr-engine/port v0.7.11
-	github.com/reasonr-lang/reasonr-web/desktop v0.7.11
+	github.com/reasonr-lang/reasonr-compiler v0.8.0
+	github.com/reasonr-lang/reasonr-engine v0.8.0
+	github.com/reasonr-lang/reasonr-engine/port v0.8.0
+	github.com/reasonr-lang/reasonr-web/desktop v0.8.0
 )
 
 require (
