@@ -16,7 +16,7 @@ The runtime tests run the taxi screen descriptions from `packages/runtime/test/f
 
 ## Publishing
 
-The packages `@reasonr/runtime`, `@reasonr/std-ui` and `@reasonr/vite` are published to the public npm registry (npmjs.com) with the version of this repository, after `npm ci && npm run typecheck && npm test` and with an npm account that owns the `@tycheg` scope:
+The packages `@reasonr/runtime`, `@reasonr/std-ui` and `@reasonr/vite` are published to the public npm registry (npmjs.com) with the version of this repository, after `npm ci && npm run typecheck && npm test` and with an npm account that owns the `@reasonr` scope:
 
 ```bash
 make publish   # npm publish -w packages/runtime -w packages/std-ui -w packages/vite

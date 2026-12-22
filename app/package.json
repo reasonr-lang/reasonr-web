@@ -1,5 +1,5 @@
 {
-  "name": "@tycheg/reasonr-app",
+  "name": "@reasonr/app",
   "version": "0.7.11",
   "private": true,
   "description": "The embedded build: the runtime and the standard catalog (web/bundle/src/dist)",

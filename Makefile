@@ -42,7 +42,7 @@ test:
 install:
 	npm install -g --no-audit --no-fund ./packages/vite
 
-# The npm packages to npmjs.com (an account that owns the @tycheg scope).
+# The npm packages to npmjs.com (an account that owns the @reasonr scope).
 publish:
 	npm publish -w packages/runtime -w packages/std-ui -w packages/vite
 
