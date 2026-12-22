@@ -65,6 +65,7 @@ export class Api {
     // (undocumented)
     session: Session | null;
     subscribe(on: (n: Notification_2) => void, onChange?: (position: number, types?: string[]) => void): () => void;
+    training(app: string, tour: string): Promise<string>;
     upload(file: Blob, name: string, target?: string): Promise<UploadedFile>;
 }
 
@@ -407,6 +408,7 @@ export interface Login {
     session?: boolean;
     // (undocumented)
     test?: boolean;
+    training?: boolean;
 }
 
 // @public (undocumented)
@@ -828,6 +830,7 @@ export interface Session {
     cookie?: boolean;
     label: string;
     me?: string;
+    tenant?: string;
 }
 
 // @public
@@ -857,6 +860,9 @@ export interface SSEvent {
     // (undocumented)
     event: string;
 }
+
+// @public
+export const tenantHeader = "X-Reasonr-Tenant";
 
 // @public
 export interface Theme {

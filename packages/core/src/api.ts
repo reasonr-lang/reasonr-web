@@ -126,6 +126,9 @@ export function userZone(): string {
   }
 }
 
+/** tenantHeader names the person's training tenant a call goes to (compiler plan 0059, R3). */
+export const tenantHeader = "X-Reasonr-Tenant";
+
 /** modelHeader names the model an app API answer comes from. */
 export const modelHeader = "Reasonr-Model";
 
@@ -154,6 +157,7 @@ export class Api {
     if (!this.session) return;
     if (this.session.cookie) headers[sessionHeader] = "1";
     else headers["Authorization"] = this.session.authorization;
+    if (this.session.tenant) headers[tenantHeader] = this.session.tenant;
     if (this.actAs) headers[actAsHeader] = this.actAs.actor ? `${this.actAs.actor}:${this.actAs.id}` : this.actAs.id;
   }
 
@@ -259,6 +263,19 @@ export class Api {
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
     return JSON.parse(text) as AssistantReply;
+  }
+
+  /**
+   * training is the person's training tenant for the app's tour whose steps
+   * act (compiler plan 0059, R3), filled by its demo.
+   */
+  async training(app: string, tour: string): Promise<string> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    this.auth(headers);
+    const resp = await fetch(`${this.base}/app/${enc(app)}/_training`, { method: "POST", headers, body: JSON.stringify({ tour }) });
+    const text = await resp.text();
+    if (!resp.ok) throw new ApiError(resp.status, text);
+    return (JSON.parse(text) as { tenant: string }).tenant;
   }
 
   /** receipts sends a batch of UI receipts (F16); a lost batch costs a metric only. */
@@ -415,6 +432,7 @@ export class Api {
     // The engine's session rides its cookie: the subprotocol carries no credentials.
     const protocols = this.session.cookie ? ["reasonr"] : ["reasonr", wsCredentials(this.session.authorization)];
     if (this.actAs) protocols.push("actas." + base64url(`${this.actAs.actor}:${this.actAs.id}`));
+    if (this.session.tenant) protocols.push("tenant." + base64url(this.session.tenant));
     // A connection the engine closes (a process stopping in a rolling
     // update, compiler plan 0046) is opened again; once it is back, live
     // screens reread, so nothing changed in between is missed.

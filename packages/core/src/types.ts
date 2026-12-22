@@ -249,6 +249,8 @@ export interface Login {
   demo?: string[];
   /** The apps' assistant answers at POST /assistant (compiler plan 0045, T4). */
   assistant?: boolean;
+  /** A tour that acts plays in the person's training tenant: POST /app/{app}/_training (compiler plan 0059, R3). */
+  training?: boolean;
 }
 
 /** A page of a query result. */
@@ -273,6 +275,11 @@ export interface Session {
   me?: string;
   /** Who signed in — for display. */
   label: string;
+  /**
+   * The person's training tenant a tour plays in (compiler plan 0059, R3):
+   * named with every call (X-Reasonr-Tenant), the credentials their own.
+   */
+  tenant?: string;
 }
 
 /**

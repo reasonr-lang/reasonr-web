@@ -169,36 +169,38 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const [langs, setLangs] = useState<readonly string[] | undefined>();
   const langState = useMemo(() => ({ lang, languages: langs, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang, langs]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
-  // A tour whose steps act plays in a training tenant of the test mode's
-  // (compiler plan 0059, R3): the person's own sign-in in a tenant filled by
-  // the tour's demo, under a banner; the tour's end brings them back.
+  // A tour whose steps act plays in the person's training tenant (compiler
+  // plan 0059, R3): their own sign-in in a tenant filled by the tour's
+  // demo, under a banner; the tour's end brings them back. In test mode a
+  // new one each time, its test sign-in naming it; elsewhere the person's
+  // of the day, which every call names.
   const [training, setTraining] = useState<{ tour: string; tenant: string; real: Session } | null>(null);
   // One move at a time: a manifest read again meanwhile mounts the player
   // anew, which would start the tour, and move it, once more.
   const moving = useRef(false);
   const train = useMemo(() => {
-    if (!login?.test || !session || session.cookie || actAs || !session.authorization.startsWith("Test ")) return undefined;
+    if (!login?.training || !session || actAs || !route.app) return undefined;
+    const test = !session.cookie && session.authorization.startsWith("Test ");
+    if (login.test && !test) return undefined;
     return async (t: Tour) => {
       if (moving.current) return;
       moving.current = true;
       try {
-        const from = session.authorization.match(/tenant=([^\s,]+)/)?.[1] ?? "";
-        const r = await fetch(base + "/_test/training", { method: "POST", body: JSON.stringify({ scenario: t.demo ?? "", from }) });
-        if (!r.ok) throw new Error(await r.text());
-        const { tenant } = (await r.json()) as { tenant: string };
+        const tenant = await api.training(route.app, t.name);
         setTraining({ tour: t.name, tenant, real: session });
-        setSession({ ...session, authorization: withTenant(session.authorization, tenant) });
+        setSession(test && login.test ? { ...session, authorization: withTenant(session.authorization, tenant) } : { ...session, tenant });
       } finally {
         moving.current = false;
       }
     };
-  }, [base, login, session, actAs]);
+  }, [api, login, session, actAs, route.app]);
   const untrain = useCallback(() => {
     if (!training) return;
     setSession(training.real);
     setTraining(null);
-    void fetch(base + "/_test/tenants/" + encodeURIComponent(training.tenant), { method: "DELETE" }).catch(() => {});
-  }, [base, training]);
+    // A test mode's training tenant goes; the person's of the day stays till its reset.
+    if (login?.test) void fetch(base + "/_test/tenants/" + encodeURIComponent(training.tenant), { method: "DELETE" }).catch(() => {});
+  }, [base, training, login]);
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
   const [engineChecked, setEngineChecked] = useState(false);
