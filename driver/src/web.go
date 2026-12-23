@@ -131,6 +131,8 @@ func selOf(l places.Loc) string {
 	if l.Values != "" {
 		b, _ := json.Marshal(l.Values)
 		s += "[data-rr-values=" + string(b) + "]"
+	} else if l.Bare {
+		s += ":not([data-rr-values])"
 	}
 	if l.Visible {
 		s += ":visible"

@@ -1,0 +1,46 @@
+package places
+
+import (
+	"encoding/json"
+	"net/url"
+	"testing"
+
+	reasonr "github.com/reasonr-lang/reasonr-compiler"
+)
+
+// TestSameParams: the screen data a walk waits for carries the screen's
+// parameters, not the same screen opened before with others.
+func TestSameParams(t *testing.T) {
+	q := url.Values{}
+	q.Set("memberId", `"m1"`)
+	q.Set("_after", "x")
+	for u, want := range map[string]bool{
+		"/app/A/Organization.Members?memberId=m1": true,
+		"/app/A/Organization.Members":             false,
+		"/app/A/Organization.Members?memberId=m2": false,
+	} {
+		if got := sameParams(u, q); got != want {
+			t.Errorf("%s: %v, want %v", u, got, want)
+		}
+	}
+	n := url.Values{}
+	n.Set("page", "2")
+	if !sameParams("/app/A/S?page=2", n) {
+		t.Error("a number parameter as the runtime writes it does not match")
+	}
+}
+
+// TestRowKeyOf: a place whose target comes from the screen stands in the
+// row its identifier argument names (a person's pin of an agent's row).
+func TestRowKeyOf(t *testing.T) {
+	s := &step{target: json.RawMessage(`"ann"`), args: map[string]json.RawMessage{"agentId": json.RawMessage(`"a1"`)}}
+	fromData := &reasonr.UINode{Bind: &reasonr.UIBind{Target: &reasonr.UIArg{Name: "person", From: reasonr.UIFromData},
+		Args: []reasonr.UIArg{{Name: "agentId", From: reasonr.UIFromRow, Field: "agentId"}}}}
+	if got := string(rowKeyOf(s, fromData)); got != `"a1"` {
+		t.Errorf("target from data: %s, want the agent's row", got)
+	}
+	fromRow := &reasonr.UINode{Bind: &reasonr.UIBind{Target: &reasonr.UIArg{Name: "agent", From: reasonr.UIFromRow}}}
+	if got := string(rowKeyOf(s, fromRow)); got != `"ann"` {
+		t.Errorf("target from the row: %s, want the target", got)
+	}
+}

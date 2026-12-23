@@ -220,12 +220,21 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 				for _, a := range e.Args {
 					v, ok := argValue(a, st.params, sd, row, s.me)
 					if !ok {
+						debugf("walk: %s → %s: no %s (%s %s)", st.screen, e.To, a.Name, a.From, a.Field)
 						if !strings.HasSuffix(a.Type, "?") {
 							return
 						}
 						continue
 					}
 					params[a.Name] = v
+				}
+				// A parameter named as one the place wants passes on by its
+				// name: a walk with another value of it leads to another record.
+				for k, v := range want {
+					if got, ok := params[k]; ok && norm(got) != norm(v) {
+						debugf("walk: %s → %s: %s is %s", st.screen, e.To, k, got)
+						return
+					}
 				}
 				h := hop{edge: e, row: rowID}
 				h.edge.To = to
@@ -253,11 +262,13 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 			}
 			list := sd.Nodes[strconv.Itoa(e.Row)]
 			rows := rowsOf(list.Data)
+			debugf("walk: %s node %d: %d rows, %d errors, pending %v", st.screen, e.Row, len(rows), len(list.Errors), list.Pending)
 			for i, raw := range rows {
 				if i >= maxRows {
 					break
 				}
 				if vis := list.Rows[strconv.Itoa(e.Node)]; e.Node != e.Row && i < len(vis) && !vis[i] {
+					debugf("walk: %s row %d: node %d hidden", st.screen, i, e.Node)
 					continue
 				}
 				var row map[string]json.RawMessage

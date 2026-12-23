@@ -30,6 +30,9 @@ type Loc struct {
 	// Values narrows the label to the element whose passed values are
 	// these, in JSON (rr.calls: data-rr-values on the web).
 	Values string
+	// Bare takes only an element that passes no values of its own: a
+	// control the step's values are entered for.
+	Bare bool
 	// Visible takes only the elements shown.
 	Visible bool
 }

@@ -520,12 +520,20 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 	}
 	if len(walks) == 0 {
 		// A place the data hide is hidden; one they show that no walk
-		// reaches is the model's or the catalog's bug.
+		// reaches is the model's or the catalog's bug, unless the step
+		// expects an error the UI keeps a person from making.
 		var sd screenData
 		if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil || hiddenIn(&sd, c.screen, c.node.ID) {
 			return nil, errNoScreen
 		}
-		return nil, &broken{fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)}
+		// A record the screen's data answer an error for (one not found)
+		// is in no list to open: the UI does not let the step run.
+		if failedIn(&sd, c.screen, c.node.ID) {
+			return nil, errNoRecord
+		}
+		// Not applicable: a step that expects an error the UI does not let
+		// a person make passes; any other fails with it (the VM's FailUI).
+		return nil, fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)
 	}
 	w := pick(walks, s.key, s.edge)
 	d.r.took(s.at, nil, walks, w)
@@ -561,8 +569,9 @@ func (d *Driver) opened(ctx context.Context, page Page, s *step, c cand, path st
 	w, err := d.route(ctx, s, c)
 	if err == nil {
 		var resp0 Response
+		q, _ := d.params(s, c)
 		resp0, err = page.Expect(func(method, u string) bool {
-			return method == "GET" && urlPath(u) == c.dataPath()
+			return method == "GET" && urlPath(u) == c.dataPath() && sameParams(u, q)
 		}, func() error { return d.open(page, c, path, w) })
 		return d.parsed(c, resp0, err)
 	}
@@ -578,6 +587,10 @@ func (d *Driver) parsed(c cand, resp Response, err error) (*screenData, string, 
 		return nil, "", b
 	case errors.Is(err, errNoScreen):
 		return nil, "the place is hidden", nil
+	case errors.Is(err, errUnreachable):
+		return nil, err.Error(), nil
+	case errors.Is(err, errNoRecord):
+		return nil, "no transition leads to the record: its data answer an error", nil
 	case err != nil:
 		return nil, "the screen did not open: " + err.Error(), nil
 	}
@@ -611,6 +624,27 @@ func rowNode(n *reasonr.UINode) int {
 	return 0
 }
 
+// prefilled reports whether an input starts with a value of the row, the
+// data or the event the place stands in.
+func prefilled(a reasonr.UIArg) bool {
+	return a.From == reasonr.UIFromRow || a.From == reasonr.UIFromData || a.From == reasonr.UIFromEvent
+}
+
+// rowKeyOf is the step's value that names the row a place stands in: the
+// target when the row gives it, else the row's identifier argument (a
+// person's pin of an agent: the agent's row, the person from the screen).
+func rowKeyOf(s *step, n *reasonr.UINode) json.RawMessage {
+	if t := n.Bind.Target; t == nil || t.From == reasonr.UIFromRow {
+		return s.target
+	}
+	for _, a := range n.Bind.Args {
+		if f := cmpOr(a.Field, a.Name); a.From == reasonr.UIFromRow && (f == "id" || strings.HasSuffix(f, "Id")) {
+			return s.args[a.Name]
+		}
+	}
+	return s.target
+}
+
 func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	sd, why, err := d.opened(ctx, page, s, c, path)
 	if why != "" || err != nil {
@@ -630,7 +664,7 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 	var scope *Loc
 	if list := rowNode(c.node); list != 0 {
 		listPlace := placeName(c.app, c.screen.Name, list)
-		id := unquote(s.target)
+		id := unquote(rowKeyOf(s, c.node))
 		ok, err := d.findRow(page, listPlace, id)
 		if err != nil {
 			return nil, "", err
@@ -686,6 +720,11 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 		}
 		label := "input:" + name + "." + a.Name
 		if !d.hasInput(page, label) {
+			// A value of the row or the data a control without a form
+			// (a Button) passes as it is.
+			if prefilled(a) && page.Count(HolderOf(label)) == 0 {
+				continue
+			}
 			// An input on a wizard's later step: its Next holds it (plan 0067).
 			if page.Count(HolderOf(label)) == 0 || d.reveal(page, At(label)) != nil || !d.hasInput(page, label) {
 				return nil, "no input " + a.Name, nil
@@ -733,9 +772,16 @@ func (c cand) postPath() string {
 // form (input:<place>.<name>). A control that holds it (a thumb down that
 // asks why) is pressed first.
 func (d *Driver) call(ctx context.Context, page Page, s *step, c cand) (*reasonr.Step, string, error) {
+	// The control of the step's record (its row, or the record the
+	// primitive passes as the target), else the primitive's one.
 	label := "call:" + c.place.Name
-	if rowNode(c.node) != 0 && s.target != nil {
-		label += ":" + unquote(s.target)
+	if s.target != nil {
+		withRow := label + ":" + unquote(s.target)
+		// The primitive draws its controls once its data come.
+		_, _ = page.WaitFor(d.r.timeout(), true, At(withRow), HolderOf(withRow), At(label), HolderOf(label))
+		if rowNode(c.node) != 0 || page.Count(At(withRow)) > 0 || page.Count(HolderOf(withRow)) > 0 {
+			label = withRow
+		}
 	}
 	var given []reasonr.UIArg
 	for _, a := range c.node.Bind.Args {
@@ -749,6 +795,8 @@ func (d *Driver) call(ctx context.Context, page Page, s *step, c cand) (*reasonr
 				l := At(label)
 				if n > 0 {
 					l.Values = valuesJSON(s, sub)
+				} else if len(given) > 0 {
+					l.Bare = true // one that fixes values passes others than the step's
 				}
 				if page.Count(l) > 0 {
 					var rest []reasonr.UIArg
@@ -985,6 +1033,20 @@ func hiddenIn(sd *screenData, screen *reasonr.UIScreen, node int) bool {
 			return true
 		}
 		if id != node && !ns.Pending && forbidden(ns.Errors) {
+			return true
+		}
+	}
+	return false
+}
+
+// errNoRecord: the place's record answers an error, so no walk reaches it.
+var errNoRecord = errors.New("no walk reaches the record")
+
+// failedIn reports whether the node of a place or one it stands in
+// answered an error in the screen data.
+func failedIn(sd *screenData, screen *reasonr.UIScreen, node int) bool {
+	for _, id := range append(ancestors(screen.Nodes, node), node) {
+		if ns, ok := sd.Nodes[strconv.Itoa(id)]; ok && !ns.Pending && len(ns.Errors) > 0 {
 			return true
 		}
 	}
@@ -1320,6 +1382,27 @@ func withArgs(raw string, filters map[string]json.RawMessage) bool {
 	}
 	for name := range filters {
 		if v, ok := args[name]; !ok || string(v) == "null" {
+			return false
+		}
+	}
+	return true
+}
+
+// sameParams reports whether a screen data request carries the screen's
+// parameters: a walk may show the screen before with others (a list that
+// opens its own screen with a row's identifier).
+func sameParams(raw string, q url.Values) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	got := u.Query()
+	for k := range q {
+		if k == "_after" {
+			continue
+		}
+		g := got.Get(k)
+		if g == "" || g != norm(json.RawMessage(q.Get(k))) && norm(json.RawMessage(g)) != norm(json.RawMessage(q.Get(k))) {
 			return false
 		}
 	}
