@@ -213,8 +213,15 @@ func (p *page_) Visible(l places.Loc) bool {
 
 func (p *page_) Click(l places.Loc) error { return p.loc(l).Click() }
 
+// Type types text into the location's input: the element itself when it
+// is one (a textarea a primitive labels), else the first inside it.
 func (p *page_) Type(l places.Loc, text string) error {
-	return p.loc(l).Locator("input").First().Fill(text)
+	el := p.loc(l)
+	tag, err := el.Evaluate("(e) => e.tagName", nil)
+	if err == nil && (tag == "INPUT" || tag == "TEXTAREA") {
+		return el.Fill(text)
+	}
+	return el.Locator("input, textarea").First().Fill(text)
 }
 
 // Text is the text the location's element shows (a tour's step).

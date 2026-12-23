@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -176,6 +177,7 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 					q.Set(name, norm(v))
 				}
 				if err := d.get(ctx, s, "/app/"+url.PathEscape(c.app.Name)+"/"+url.PathEscape(st.screen)+"?"+q.Encode(), sd); err != nil {
+					debugf("walk: %s: %v", st.screen, err)
 					continue // the caller may not open it
 				}
 				datas[k] = sd
@@ -185,6 +187,7 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 			if !leads[e.To] {
 				continue
 			}
+			debugf("walk: %s → %s (%s) at %v", st.screen, e.To, e.Kind, st.params)
 			to := e.To
 			node := nodeOf(d.r.UI, c.app, st.screen, e.Node)
 			// Hidden by access or a condition: the root's in the manifest, a screen's in its data.
@@ -205,6 +208,7 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 				}
 				if e.Kind == reasonr.UIEdgeSection {
 					if i := memberIndex(node.Section, e.To); i >= 0 && i < len(vis) && !vis[i] {
+						debugf("walk: %s is not seen (%v)", e.To, vis)
 						continue
 					}
 				} else if first := firstSeen(node.Section, vis); first != "" {
@@ -237,6 +241,7 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 					out = append(out, ns.path)
 					return
 				}
+				debugf("walk: reached %s %v, want %s %v", to, params, c.screen.Name, want)
 				queue = append(queue, ns)
 			}
 			if e.Row == 0 {
@@ -264,6 +269,13 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 		}
 	}
 	return out, nil
+}
+
+// debugf writes the search's steps when REASONR_WALK_DEBUG is set.
+func debugf(format string, args ...any) {
+	if os.Getenv("REASONR_WALK_DEBUG") != "" {
+		fmt.Fprintf(os.Stderr, format+"\n", args...)
+	}
 }
 
 // matches reports whether a screen's parameters are the ones wanted.

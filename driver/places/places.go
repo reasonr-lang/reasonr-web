@@ -499,15 +499,13 @@ func enterable(n *reasonr.UINode, name string) bool {
 	return false
 }
 
-// open opens a place's screen as a person does (compiler plan 0067): it
-// walks to it from the app's start through the app's graph; with --direct
-// it goes to its address. A place beside the menu is on the start screen.
-func (d *Driver) open(ctx context.Context, page Page, s *step, c cand, path string) error {
+// route is the walk to a place's screen (compiler plan 0067): found with
+// the screen data before any press, taken by the step's place in the
+// sources; nil with --direct and beside the menu, where the screen opens
+// by its address.
+func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 	if d.r.Direct || c.root() {
-		if err := page.Goto(path); err != nil {
-			return err
-		}
-		return shown(page, c)
+		return nil, nil
 	}
 	q, _ := d.params(s, c)
 	want := map[string]json.RawMessage{}
@@ -518,19 +516,31 @@ func (d *Driver) open(ctx context.Context, page Page, s *step, c cand, path stri
 	}
 	walks, err := d.walks(ctx, s, c, want)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(walks) == 0 {
 		// A place the data hide is hidden; one they show that no walk
 		// reaches is the model's or the catalog's bug.
 		var sd screenData
 		if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil || hiddenIn(&sd, c.screen, c.node.ID) {
-			return errNoScreen
+			return nil, errNoScreen
 		}
-		return &broken{fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)}
+		return nil, &broken{fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)}
 	}
 	w := pick(walks, s.key, s.edge)
 	d.r.took(s.at, nil, walks, w)
+	return w, nil
+}
+
+// open opens a place's screen as a person does: it presses the walk's
+// transitions from the app's start; with no walk it goes to the address.
+func (d *Driver) open(page Page, c cand, path string, w walk) error {
+	if w == nil {
+		if err := page.Goto(path); err != nil {
+			return err
+		}
+		return shown(page, c)
+	}
 	if err := d.follow(page, c.app, w); err != nil {
 		return &broken{fmt.Errorf("the walk %s: %w", strings.Join(w.names(), " › "), err)}
 	}
@@ -548,9 +558,20 @@ func (b *broken) Unwrap() error { return b.err }
 // opened is the answer of opening a place's screen: its data, or why the
 // place is not applicable; err — the step fails.
 func (d *Driver) opened(ctx context.Context, page Page, s *step, c cand, path string) (*screenData, string, error) {
-	resp, err := page.Expect(func(method, u string) bool {
-		return method == "GET" && urlPath(u) == c.dataPath()
-	}, func() error { return d.open(ctx, page, s, c, path) })
+	w, err := d.route(ctx, s, c)
+	if err == nil {
+		var resp0 Response
+		resp0, err = page.Expect(func(method, u string) bool {
+			return method == "GET" && urlPath(u) == c.dataPath()
+		}, func() error { return d.open(page, c, path, w) })
+		return d.parsed(c, resp0, err)
+	}
+	return d.parsed(c, nil, err)
+}
+
+// parsed is the opened screen's data from its answer, or why the place is
+// not applicable; err — the step fails.
+func (d *Driver) parsed(c cand, resp Response, err error) (*screenData, string, error) {
 	var b *broken
 	switch {
 	case errors.As(err, &b):
