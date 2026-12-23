@@ -242,16 +242,18 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 					h.list = placeName(c.app, st.screen, e.Row)
 				}
 				ns := state{screen: to, params: params, path: append(append(walk{}, st.path...), h)}
-				if seen[ns.key()] {
-					return
-				}
-				seen[ns.key()] = true
+				// Every walk to the place's screen counts, not only the first
+				// one to its state: a rerun takes another (plan 0067).
 				if to == c.screen.Name && matches(params, want) {
 					if mustHold == "" || d.holdsRow(ctx, s, c, params, mustHold) {
 						out = append(out, ns.path)
 					}
 					return
 				}
+				if seen[ns.key()] {
+					return
+				}
+				seen[ns.key()] = true
 				debugf("walk: reached %s %v, want %s %v", to, params, c.screen.Name, want)
 				queue = append(queue, ns)
 			}

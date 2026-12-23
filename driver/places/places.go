@@ -565,6 +565,7 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 		return nil, fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)
 	}
 	w := pick(walks, s.key, s.edge)
+	debugf("walk: picked %v (forced %q)", w.names(), s.edge)
 	d.r.took(s.at, nil, walks, w)
 	return w, nil
 }
