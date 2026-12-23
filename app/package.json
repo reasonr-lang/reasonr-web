@@ -1,6 +1,6 @@
 {
   "name": "@reasonr/app",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "The embedded build: the runtime and the standard catalog (web/bundle/src/dist)",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@reasonr/auth-web": "0.8.0",
+    "@reasonr/auth-web": "0.8.1",
     "@reasonr/runtime": "*",
     "@reasonr/std-ui": "*",
     "react": "^19.3.1",
