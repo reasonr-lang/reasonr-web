@@ -388,6 +388,31 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 	return q, true
 }
 
+// byRow reports whether a command place in a row whose screen parameters
+// the step does not give is found by the walk: on the screen whose list
+// holds the row (an alert's row on its workflow's page).
+func (d *Driver) byRow(c cand) bool {
+	return !d.r.Direct && !c.root() && c.place.Command && rowNode(c.node) != 0
+}
+
+// someParams are the screen parameters the step gives.
+func (d *Driver) someParams(s *step, c cand) url.Values {
+	q := url.Values{}
+	for _, p := range c.screen.Params {
+		for _, a := range bindArgs(c.node) {
+			if a.From == reasonr.UIFromParam && a.Field == p.Name {
+				if v := s.value(c.node, a); v != nil {
+					q.Set(p.Name, string(v))
+				}
+			}
+		}
+		if q.Get(p.Name) == "" && s.args[p.Name] != nil {
+			q.Set(p.Name, string(s.args[p.Name]))
+		}
+	}
+	return q
+}
+
 func bindArgs(n *reasonr.UINode) []reasonr.UIArg {
 	out := append([]reasonr.UIArg(nil), n.Bind.Args...)
 	if n.Bind.Target != nil {
@@ -409,7 +434,7 @@ func (s *step) value(n *reasonr.UINode, a reasonr.UIArg) json.RawMessage {
 // step's last place: if it is not applicable either, a screenshot is saved.
 func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.Step, string, error) {
 	q, ok := d.params(s, c)
-	if !ok {
+	if !ok && !d.byRow(c) {
 		return nil, "cannot fill the screen parameters of " + c.screen.Name, nil
 	}
 	if !c.place.Command {
@@ -507,14 +532,18 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 	if d.r.Direct || c.root() {
 		return nil, nil
 	}
-	q, _ := d.params(s, c)
+	q, full := d.params(s, c)
+	var row string // the row the screen's list must hold, when the step gives not all its parameters
+	if !full {
+		q, row = d.someParams(s, c), unquote(rowKeyOf(s, c.node))
+	}
 	want := map[string]json.RawMessage{}
 	for k := range q {
 		if k != "_after" {
 			want[k] = json.RawMessage(q.Get(k))
 		}
 	}
-	walks, err := d.walks(ctx, s, c, want)
+	walks, err := d.walks(ctx, s, c, want, row)
 	if err != nil {
 		return nil, err
 	}
@@ -569,7 +598,10 @@ func (d *Driver) opened(ctx context.Context, page Page, s *step, c cand, path st
 	w, err := d.route(ctx, s, c)
 	if err == nil {
 		var resp0 Response
-		q, _ := d.params(s, c)
+		q, full := d.params(s, c)
+		if !full {
+			q = d.someParams(s, c)
+		}
 		resp0, err = page.Expect(func(method, u string) bool {
 			return method == "GET" && urlPath(u) == c.dataPath() && sameParams(u, q)
 		}, func() error { return d.open(page, c, path, w) })
@@ -775,17 +807,36 @@ func (d *Driver) call(ctx context.Context, page Page, s *step, c cand) (*reasonr
 	// The control of the step's record (its row, or the record the
 	// primitive passes as the target), else the primitive's one.
 	label := "call:" + c.place.Name
+	// The record the control stands at: the target, or an identifier the
+	// primitive passes (a report of a message: a new report, the message's row).
+	var keys, keyArgs []string
 	if s.target != nil {
-		withRow := label + ":" + unquote(s.target)
+		keys, keyArgs = append(keys, unquote(s.target)), append(keyArgs, "")
+	}
+	for _, a := range c.node.Bind.Args {
+		if v := s.args[a.Name]; a.From == reasonr.UIFromProvided && strings.HasSuffix(a.Name, "Id") && v != nil && string(v) != "null" {
+			keys, keyArgs = append(keys, unquote(v)), append(keyArgs, a.Name)
+		}
+	}
+	rowArg := "" // the argument the row gives: the control passes it, not the step
+	if len(keys) > 0 {
+		locs := []Loc{At(label), HolderOf(label)}
+		for _, k := range keys {
+			locs = append(locs, At(label+":"+k), HolderOf(label+":"+k))
+		}
 		// The primitive draws its controls once its data come.
-		_, _ = page.WaitFor(d.r.timeout(), true, At(withRow), HolderOf(withRow), At(label), HolderOf(label))
-		if rowNode(c.node) != 0 || page.Count(At(withRow)) > 0 || page.Count(HolderOf(withRow)) > 0 {
-			label = withRow
+		_, _ = page.WaitFor(d.r.timeout(), true, locs...)
+		for i, k := range keys {
+			withRow := label + ":" + k
+			if i == 0 && rowNode(c.node) != 0 || page.Count(At(withRow)) > 0 || page.Count(HolderOf(withRow)) > 0 {
+				label, rowArg = withRow, keyArgs[i]
+				break
+			}
 		}
 	}
 	var given []reasonr.UIArg
 	for _, a := range c.node.Bind.Args {
-		if a.From == reasonr.UIFromProvided && s.args[a.Name] != nil && string(s.args[a.Name]) != "null" {
+		if a.From == reasonr.UIFromProvided && a.Name != rowArg && s.args[a.Name] != nil && string(s.args[a.Name]) != "null" {
 			given = append(given, a)
 		}
 	}
@@ -815,17 +866,17 @@ func (d *Driver) call(ctx context.Context, page Page, s *step, c cand) (*reasonr
 	l, rest, ok := find()
 	if !ok || len(rest) > 0 {
 		// A holder shows the control that passes more of the values: a
-		// dialog asking for the rest.
-		for depth := 0; depth < 4 && page.Count(HolderOf(label)) > 0; depth++ {
+		// dialog asking for the rest. It is pressed once: the dialog then
+		// covers it, and what it shows is what there is.
+		if page.Count(HolderOf(label)) > 0 {
 			if err := page.Click(HolderOf(label)); err != nil {
 				return nil, "", err
 			}
 			_, _ = page.WaitFor(time.Second, true, Loc{Label: label, Values: "x"})
-			if l2, rest2, ok2 := find(); ok2 && (!ok || len(rest2) < len(rest)) {
+			l2, rest2, ok2 := find()
+			if ok2 && (!ok || len(rest2) < len(rest)) {
+				// The holder showed the control (a dialog's): the rest is typed in it.
 				l, rest, ok = l2, rest2, true
-			}
-			if ok && len(rest) == 0 {
-				break
 			}
 		}
 	}

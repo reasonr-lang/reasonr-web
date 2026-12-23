@@ -144,7 +144,7 @@ type appStates struct {
 }
 
 // walks are the walks to the screen of c with the parameters want, shortest first.
-func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]json.RawMessage) ([]walk, error) {
+func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]json.RawMessage, mustHold string) ([]walk, error) {
 	g := d.r.graph(c.app.Name)
 	leads := g.leads[c.screen.Name]
 	var root appStates
@@ -247,7 +247,9 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 				}
 				seen[ns.key()] = true
 				if to == c.screen.Name && matches(params, want) {
-					out = append(out, ns.path)
+					if mustHold == "" || d.holdsRow(ctx, s, c, params, mustHold) {
+						out = append(out, ns.path)
+					}
 					return
 				}
 				debugf("walk: reached %s %v, want %s %v", to, params, c.screen.Name, want)
@@ -280,6 +282,25 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 		}
 	}
 	return out, nil
+}
+
+// holdsRow reports whether the place's screen with these parameters shows
+// the row in the list the place stands in.
+func (d *Driver) holdsRow(ctx context.Context, s *step, c cand, params map[string]json.RawMessage, row string) bool {
+	q := url.Values{}
+	for name, v := range params {
+		q.Set(name, norm(v))
+	}
+	var sd screenData
+	if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil {
+		return false
+	}
+	for _, raw := range rowsOf(sd.Nodes[strconv.Itoa(rowNode(c.node))].Data) {
+		if rowKey(raw) == row {
+			return true
+		}
+	}
+	return false
 }
 
 // debugf writes the search's steps when REASONR_WALK_DEBUG is set.
