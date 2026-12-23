@@ -501,7 +501,7 @@ function EntityPicker(p: Any) {
   const [options, setOptions] = useState<Option[]>([]);
   const labels = useRef<Record<string, string>>({});
   const asked = useRef(0);
-  const multiple = Array.isArray(p.value) || /^set</.test(String(p.type));
+  const multiple = Array.isArray(p.value) || /^(set|list)</.test(String(p.type));
   const load = async (text: string) => {
     const n = ++asked.current;
     let rows: Any[];
