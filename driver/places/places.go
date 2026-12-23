@@ -363,11 +363,14 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 				v = s.value(c.node, a)
 			}
 		}
-		if v == nil && s.target != nil && strings.TrimSuffix(p.Type, "?") == entityName(s.ti)+".Id" {
-			v = s.target
-		}
+		// An argument of the parameter's name before the target: a record
+		// made from another's screen (a background topic from its chat)
+		// is not the screen's record.
 		if v == nil {
 			v = s.args[p.Name]
+		}
+		if v == nil && s.target != nil && strings.TrimSuffix(p.Type, "?") == entityName(s.ti)+".Id" {
+			v = s.target
 		}
 		if v == nil {
 			// A field of a composite target: the campaign of a survey's

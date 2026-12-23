@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	reasonr "github.com/reasonr-lang/reasonr-compiler"
+	"github.com/reasonr-lang/reasonr-engine/kind"
 )
 
 // TestSameParams: the screen data a walk waits for carries the screen's
@@ -48,5 +49,22 @@ func TestRowKeyOf(t *testing.T) {
 	created := &reasonr.UINode{Bind: &reasonr.UIBind{Args: []reasonr.UIArg{{Name: "agentId", From: reasonr.UIFromRow, Field: "agentId"}}}}
 	if got := string(rowKeyOf(s, created)); got != `"a1"` {
 		t.Errorf("a record created from a row: %s, want the row's", got)
+	}
+}
+
+type noAfter struct{ kind.TestAPI }
+
+func (noAfter) After() string { return "" }
+
+// TestParamsArgFirst: a record made on another record's screen opens the
+// screen of the argument that names it, not of the new record.
+func TestParamsArgFirst(t *testing.T) {
+	d := &Driver{h: noAfter{}}
+	s := &step{ti: &reasonr.TypeInfo{Name: "Conversations.Conversation"}, target: json.RawMessage(`"new"`),
+		args: map[string]json.RawMessage{"conversationId": json.RawMessage(`"chat"`)}}
+	c := cand{screen: &reasonr.UIScreen{Params: []reasonr.UIParam{{Name: "conversationId", Type: "Conversations.Conversation.Id"}}}, node: &reasonr.UINode{Bind: &reasonr.UIBind{}}}
+	q, full := d.params(s, c)
+	if !full || q.Get("conversationId") != `"chat"` {
+		t.Fatalf("params: %v %v", q, full)
 	}
 }
