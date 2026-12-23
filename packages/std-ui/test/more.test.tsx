@@ -41,6 +41,36 @@ describe("machine states", () => {
   });
 });
 
+describe("stream text", () => {
+  it("shows the text as it streams, then the field", () => {
+    const { StreamText } = primitives;
+    let send: (t: string) => void = () => {};
+    const stop = vi.fn();
+    const source = vi.fn((on: (t: string) => void) => {
+      send = on;
+      return stop;
+    });
+    const { container, rerender } = show(<StreamText value={null} source={source} rr={rr("answer")} />);
+    expect(container.querySelector('[data-rr="answer"]')).toBeNull();
+    act(() => send("Hel"));
+    act(() => send("lo"));
+    expect(container.querySelector('[data-rr="answer"]')!.textContent).toBe("Hello");
+    expect(container.querySelector('[data-rr="answer"]')!.getAttribute("aria-busy")).toBe("true");
+    rerender(<ScreenContext.Provider value={env()}><StreamText value="Hello, Ann" source={source} rr={rr("answer")} /></ScreenContext.Provider>);
+    expect(container.querySelector('[data-rr="answer"]')!.textContent).toBe("Hello, Ann");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(source).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not subscribe when the field is there", () => {
+    const { StreamText } = primitives;
+    const source = vi.fn(() => () => {});
+    const { container } = show(<StreamText value="Done" source={source} rr={rr("answer")} />);
+    expect(container.textContent).toBe("Done");
+    expect(source).not.toHaveBeenCalled();
+  });
+});
+
 describe("countdown", () => {
   it("formats the time left", () => {
     expect([left(7_000), left(299_000), left(3_909_000), left(-5)]).toEqual(["0:07", "4:59", "1:05:09", "0:00"]);

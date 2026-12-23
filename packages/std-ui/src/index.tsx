@@ -2,11 +2,11 @@
 // Design. The runtime does not depend on the library: another library is
 // plugged in by replacing implementations one by one.
 import {
-  Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
+  Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Dropdown, Flex, Form as AForm, Input, InputNumber,
   Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Steps, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@reasonr/runtime";
+import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type SectionFrame, type Sorting } from "@reasonr/runtime";
 
 import { analytics } from "./analytics";
 import { Filters } from "./filters";
@@ -49,6 +49,48 @@ function Link({ href, go, caption, rr }: { href: string; go(): void; caption?: s
 
 function Toolbar({ children }: { children?: Item[] }) {
   return <Space wrap style={{ marginBottom: 12 }}>{items(children)}</Space>;
+}
+
+/**
+ * More: the secondary actions behind a "⋯" button (compiler plan 0067).
+ * The menu stays in the page once opened, so a dialog an action opens is
+ * not lost when it closes; the button holds the actions' labels.
+ */
+function More({ children, rr }: { children?: Item[]; rr: RR }) {
+  const t = useT();
+  const list = children ?? [];
+  if (!list.length) return null;
+  return (
+    <Dropdown trigger={["click"]} destroyOnHidden={false}
+      popupRender={() => (
+        <Flex vertical gap={4} data-rr="more:menu" style={{ background: "var(--ant-color-bg-elevated, #fff)", padding: 8, borderRadius: 8,
+          boxShadow: "0 6px 16px rgba(0,0,0,.12)" }}>
+          {list.map((it) => <span key={it.key}>{it.node}</span>)}
+        </Flex>
+      )}>
+      <AButton {...(rr.holds?.(list) ?? {})} aria-label={t("moreActions")} title={t("moreActions")}>⋯</AButton>
+    </Dropdown>
+  );
+}
+
+/**
+ * SectionTabs: a section's frame (compiler plan 0066) — its title, its
+ * members as tabs (each a link, the open one active), then the member.
+ */
+function SectionTabs({ section, children }: { section: SectionFrame; children?: Item[] }) {
+  const current = section.members.find((m) => m.current)?.screen;
+  return (
+    <div data-rr={"section:" + section.name}>
+      {section.title && <Typography.Title level={4} style={{ marginTop: 0 }}>{section.title}</Typography.Title>}
+      {section.members.length > 1 && (
+        <ATabs className="rr-tabs" activeKey={current} items={section.members.map((m) => ({
+          key: m.screen,
+          label: <a href={m.href} {...m.rr} onClick={(e) => { e.preventDefault(); m.go(); }}>{m.title}</a>,
+        }))} />
+      )}
+      {items(children)}
+    </div>
+  );
 }
 
 function Row({ children }: { children?: Item[] }) {
@@ -345,7 +387,8 @@ function StepForm(p: Any) {
         {at > 0 && <AButton data-rr="back" onClick={() => setCurrent(at - 1)}>{t("back")}</AButton>}
         {last
           ? <AButton type="primary" loading={p.busy} {...p.rr.submit} onClick={() => void p.submit()}>{p.caption || "Submit"}</AButton>
-          : <AButton type="primary" data-rr="next" onClick={() => setCurrent(at + 1)}>{t("next")}</AButton>}
+          : <AButton type="primary" data-rr="next" {...(p.rr.holds?.([...list.slice(at + 1), { labels: [p.rr.submit?.["data-rr"]].filter(Boolean) }]) ?? {})}
+            onClick={() => setCurrent(at + 1)}>{t("next")}</AButton>}
       </Space>
     </div>
   );
@@ -458,7 +501,7 @@ function EntityPicker(p: Any) {
   const [options, setOptions] = useState<Option[]>([]);
   const labels = useRef<Record<string, string>>({});
   const asked = useRef(0);
-  const multiple = Array.isArray(p.value) || /^set</.test(String(p.type));
+  const multiple = Array.isArray(p.value) || /^(set|list)</.test(String(p.type));
   const load = async (text: string) => {
     const n = ++asked.current;
     let rows: Any[];
@@ -533,7 +576,7 @@ const PolygonEditor = lazyMap("PolygonEditor");
 
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
-  Menu, MenuGroup, Tabs, Link, Toolbar, Row, Stack, Section,
+  Menu, MenuGroup, Tabs, Link, Toolbar, More, SectionTabs, Row, Stack, Section,
   Table, List, Card,
   Text, Tag, DateTime, Fields, Items,
   Form, Edit, Confirm, Button,

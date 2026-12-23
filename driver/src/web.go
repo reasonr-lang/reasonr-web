@@ -120,12 +120,32 @@ func sel(label string) string {
 	return "[data-rr=" + string(b) + "]"
 }
 
+// selOf is a location's CSS selector: its label, or a holder of it
+// (data-rr-holds, compiler plan 0067), the values passed, shown only.
+func selOf(l places.Loc) string {
+	s := sel(l.Label)
+	if l.Holds != "" {
+		b, _ := json.Marshal(l.Holds)
+		s = "[data-rr-holds~=" + string(b) + "]"
+	}
+	if l.Values != "" {
+		b, _ := json.Marshal(l.Values)
+		s += "[data-rr-values=" + string(b) + "]"
+	} else if l.Bare {
+		s += ":not([data-rr-values])"
+	}
+	if l.Visible {
+		s += ":visible"
+	}
+	return s
+}
+
 // all is every element of l.
 func (p *page_) all(l places.Loc) playwright.Locator {
 	if l.Within == nil {
-		return p.page.Locator(sel(l.Label))
+		return p.page.Locator(selOf(l))
 	}
-	return p.loc(*l.Within).Locator(sel(l.Label))
+	return p.loc(*l.Within).Locator(selOf(l))
 }
 
 // loc is the element of l: the first, or the last.
@@ -195,8 +215,15 @@ func (p *page_) Visible(l places.Loc) bool {
 
 func (p *page_) Click(l places.Loc) error { return p.loc(l).Click() }
 
+// Type types text into the location's input: the element itself when it
+// is one (a textarea a primitive labels), else the first inside it.
 func (p *page_) Type(l places.Loc, text string) error {
-	return p.loc(l).Locator("input").First().Fill(text)
+	el := p.loc(l)
+	tag, err := el.Evaluate("(e) => e.tagName", nil)
+	if err == nil && (tag == "INPUT" || tag == "TEXTAREA") {
+		return el.Fill(text)
+	}
+	return el.Locator("input, textarea").First().Fill(text)
 }
 
 // Text is the text the location's element shows (a tour's step).

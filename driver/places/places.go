@@ -1,6 +1,7 @@
 package places
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,11 @@ type step struct {
 	// api runs the step through the API beneath: a stream's items (a
 	// stream's place is downloaded, not read with the screen).
 	api func() (*reasonr.Step, error)
+	// at is the step's place in the sources, key its text: it picks the
+	// step's place and walk; place and edge are a rerun's (plan 0067).
+	at          reasonr.StepAt
+	key         string
+	place, edge string
 }
 
 func (d *Driver) newStep(a *reasonr.Arena, ti *reasonr.TypeInfo, mi *reasonr.MethodInfo, caller reasonr.Caller, id reasonr.Value, args reasonr.Record) (*step, error) {
@@ -76,6 +82,28 @@ type cand struct {
 	search *search
 }
 
+// paramBind is the command of a node's primitive parameter.
+func paramBind(n *reasonr.UINode, param string) *reasonr.UIBind {
+	for _, pv := range n.Params {
+		if pv.Name == param {
+			return pv.Command
+		}
+	}
+	return nil
+}
+
+// root reports whether the place is beside the menu, on no screen.
+func (c cand) root() bool { return c.place.Screen == "" && c.search == nil }
+
+// dataPath is the app API address the place's screen reads its data at:
+// the manifest for the app's root.
+func (c cand) dataPath() string {
+	if c.root() {
+		return "/app/" + c.app.Name
+	}
+	return "/app/" + c.app.Name + "/" + c.screen.Name
+}
+
 // search is a primitive's query parameter of a form's input: a place the
 // user reaches by filling the form and opening the input.
 type search struct {
@@ -106,11 +134,30 @@ func (d *Driver) candidates(s *step, command bool) []cand {
 			continue
 		}
 		for _, p := range a.Places {
-			if p.Type != s.ti.Name || p.Method != s.mi.Name || p.Command != command || p.Screen == "" {
+			if p.Type != s.ti.Name || p.Method != s.mi.Name || p.Command != command {
 				continue
 			}
-			sc := d.r.UI.Screen(p.Screen)
-			n := sc.Node(p.Node)
+			var sc *reasonr.UIScreen
+			var n *reasonr.UINode
+			if p.Screen == "" {
+				// Beside the menu: on every screen of the app (plan 0067).
+				sc = &reasonr.UIScreen{Nodes: a.Nodes}
+				n = findNode(a.Nodes, p.Node)
+			} else {
+				sc = d.r.UI.Screen(p.Screen)
+				n = sc.Node(p.Node)
+			}
+			if n != nil && p.Param != "" {
+				// A primitive's control calls its command (plan 0067): the
+				// node binds that command for the step.
+				b := paramBind(n, p.Param)
+				if b == nil {
+					continue
+				}
+				cp := *n
+				cp.Bind = b
+				n = &cp
+			}
 			if n == nil || !fixed(s, n) {
 				continue
 			}
@@ -249,7 +296,7 @@ func (d *Driver) shown(s *step) bool {
 // placeName is the name of the place of a screen's node in an app, or "".
 func placeName(a *reasonr.UIApp, screen string, node int) string {
 	for _, p := range a.Places {
-		if p.Screen == screen && p.Node == node {
+		if p.Screen == screen && p.Node == node && p.Param == "" {
 			return p.Name
 		}
 	}
@@ -288,13 +335,14 @@ func (d *Driver) enters(a *reasonr.UIApp, c reasonr.Caller) bool {
 // fixed reports whether the place's fixed values match the step's
 // arguments: the target me is the caller, constants are the step's values.
 func fixed(s *step, n *reasonr.UINode) bool {
-	if n.Bind == nil {
+	b := n.Bind
+	if b == nil {
 		return false
 	}
-	if t := n.Bind.Target; t != nil && t.From == reasonr.UIFromMe && unquote(s.target) != s.me {
+	if t := b.Target; t != nil && t.From == reasonr.UIFromMe && unquote(s.target) != s.me {
 		return false
 	}
-	for _, a := range n.Bind.Args {
+	for _, a := range b.Args {
 		if a.From == reasonr.UIFromExpr && a.Expr != nil && a.Expr.Func == "" {
 			if v, ok := s.args[a.Name]; ok && !jsonEqual(v, a.Expr.Value) {
 				return false
@@ -315,11 +363,14 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 				v = s.value(c.node, a)
 			}
 		}
-		if v == nil && s.target != nil && strings.TrimSuffix(p.Type, "?") == entityName(s.ti)+".Id" {
-			v = s.target
-		}
+		// An argument of the parameter's name before the target: a record
+		// made from another's screen (a background topic from its chat)
+		// is not the screen's record.
 		if v == nil {
 			v = s.args[p.Name]
+		}
+		if v == nil && s.target != nil && strings.TrimSuffix(p.Type, "?") == entityName(s.ti)+".Id" {
+			v = s.target
 		}
 		if v == nil {
 			// A field of a composite target: the campaign of a survey's
@@ -338,6 +389,53 @@ func (d *Driver) params(s *step, c cand) (url.Values, bool) {
 		q.Set("_after", after)
 	}
 	return q, true
+}
+
+// byRow reports whether a command place in a row whose screen parameters
+// the step does not give is found by the walk: on the screen whose list
+// holds the row (an alert's row on its workflow's page).
+func (d *Driver) byRow(c cand) bool {
+	return !d.r.Direct && !c.root() && c.place.Command && rowNode(c.node) != 0
+}
+
+// dataArgs are the step's values of a command place's arguments its
+// screen's data give (Connection.Create(serverUrl: url) on a registry
+// server's page): the walk finds the screen whose record holds them.
+func dataArgs(s *step, c cand) []reasonr.UIArg {
+	if !c.place.Command || c.node == nil || c.node.Bind == nil {
+		return nil
+	}
+	var out []reasonr.UIArg
+	for _, a := range c.node.Bind.Args {
+		if a.From == reasonr.UIFromData && s.args[a.Name] != nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// byData reports whether a command place whose screen parameters the step
+// does not give is found by the walk by its screen's record (dataArgs).
+func (d *Driver) byData(s *step, c cand) bool {
+	return !d.r.Direct && !c.root() && len(dataArgs(s, c)) > 0
+}
+
+// someParams are the screen parameters the step gives.
+func (d *Driver) someParams(s *step, c cand) url.Values {
+	q := url.Values{}
+	for _, p := range c.screen.Params {
+		for _, a := range bindArgs(c.node) {
+			if a.From == reasonr.UIFromParam && a.Field == p.Name {
+				if v := s.value(c.node, a); v != nil {
+					q.Set(p.Name, string(v))
+				}
+			}
+		}
+		if q.Get(p.Name) == "" && s.args[p.Name] != nil {
+			q.Set(p.Name, string(s.args[p.Name]))
+		}
+	}
+	return q
 }
 
 func bindArgs(n *reasonr.UINode) []reasonr.UIArg {
@@ -361,7 +459,7 @@ func (s *step) value(n *reasonr.UINode, a reasonr.UIArg) json.RawMessage {
 // step's last place: if it is not applicable either, a screenshot is saved.
 func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.Step, string, error) {
 	q, ok := d.params(s, c)
-	if !ok {
+	if !ok && !d.byRow(c) && !d.byData(s, c) {
 		return nil, "cannot fill the screen parameters of " + c.screen.Name, nil
 	}
 	if !c.place.Command {
@@ -384,15 +482,18 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 		}
 	}
 	path := "/ui/" + url.PathEscape(c.app.Name) + "/" + url.PathEscape(c.screen.Name) + "?" + q.Encode()
+	if c.root() {
+		path = "/ui/" + url.PathEscape(c.app.Name)
+	}
 	var st *reasonr.Step
 	var why string
 	switch {
 	case c.place.Command:
 		st, why, err = d.command(ctx, page, s, c, path)
 	case c.search != nil:
-		st, why, err = d.searched(page, s, c, path)
+		st, why, err = d.searched(ctx, page, s, c, path)
 	default:
-		st, why, err = d.query(page, s, c, path)
+		st, why, err = d.query(ctx, page, s, c, path)
 	}
 	// An exception the app did not catch fails the step: the user would
 	// see a broken screen, whatever the command answered.
@@ -417,7 +518,15 @@ var errNoScreen = errors.New("the app has no such screen for the caller")
 // whose every node the server hid is empty, so it is waited for in the
 // page, not on screen.
 func shown(page Page, c cand) error {
-	i, err := page.WaitFor(0, true, At("screen:"+c.app.Name+"."+c.screen.Name), At("problem"))
+	want := At("screen:" + c.app.Name + "." + c.screen.Name)
+	if c.root() {
+		// Beside the menu: the place's own label, on whatever screen opens first.
+		want = At("place:" + c.place.Name)
+		if c.place.Param != "" {
+			want = At("call:" + c.place.Name)
+		}
+	}
+	i, err := page.WaitFor(0, true, want, At("problem"))
 	if err != nil {
 		return err
 	}
@@ -440,24 +549,143 @@ func enterable(n *reasonr.UINode, name string) bool {
 	return false
 }
 
-// open opens a screen: by address or, with --navigate path, from the menu.
-func (d *Driver) open(page Page, c cand, path string) error {
-	if d.r.Navigate && len(c.screen.Params) == 0 {
-		if err := page.Goto("/ui/" + url.PathEscape(c.app.Name)); err != nil {
+// route is the walk to a place's screen (compiler plan 0067): found with
+// the screen data before any press, taken by the step's place in the
+// sources; nil with --direct and beside the menu, where the screen opens
+// by its address.
+func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
+	if d.r.Direct || c.root() {
+		return nil, nil
+	}
+	q, full := d.params(s, c)
+	var row string // the row the screen's list must hold, when the step gives not all its parameters
+	if !full {
+		q = d.someParams(s, c)
+		if rowNode(c.node) != 0 {
+			row = unquote(rowKeyOf(s, c.node))
+		}
+	}
+	want := map[string]json.RawMessage{}
+	for k := range q {
+		if k != "_after" {
+			want[k] = json.RawMessage(q.Get(k))
+		}
+	}
+	var data []reasonr.UIArg // the record the screen's data must show
+	if !full {
+		data = dataArgs(s, c)
+	}
+	walks, err := d.walks(ctx, s, c, want, row, data)
+	if err != nil {
+		return nil, err
+	}
+	if len(walks) == 0 {
+		// A place the data hide is hidden; one they show that no walk
+		// reaches is the model's or the catalog's bug, unless the step
+		// expects an error the UI keeps a person from making.
+		var sd screenData
+		if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil || hiddenIn(&sd, c.screen, c.node.ID) {
+			return nil, errNoScreen
+		}
+		// A check of a record no walk reaches, whose screen the step gives
+		// every parameter of (a list keeps the record behind a filter):
+		// the screen opens by its address, as before the walk, and the
+		// place is named once. A command stays not applicable: its step
+		// may expect an error the UI keeps a person from making.
+		if full && s.mi.Kind == reasonr.MethodQuery {
+			d.r.byAddress(c.place.Name, "no transition leads to the record for "+s.who)
+			return nil, nil
+		}
+		// A record the screen's data answer an error for (one not found)
+		// is in no list to open: the UI does not let the step run.
+		if failedIn(&sd, c.screen, c.node.ID) {
+			return nil, errNoRecord
+		}
+		// Not applicable: a step that expects an error the UI does not let
+		// a person make passes; any other fails with it (the VM's FailUI).
+		return nil, fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)
+	}
+	w := pick(walks, s.key, s.edge)
+	debugf("walk: picked %v (forced %q)", w.names(), s.edge)
+	d.r.took(s.at, nil, walks, w)
+	return w, nil
+}
+
+// open opens a place's screen as a person does: it presses the walk's
+// transitions from the app's start; with no walk it goes to the address.
+func (d *Driver) open(page Page, c cand, path string, w walk) error {
+	if w == nil {
+		if err := page.Goto(path); err != nil {
 			return err
 		}
-		link := At("link:" + c.screen.Name)
-		if _, err := page.WaitFor(3*time.Second, false, link); err == nil {
-			if err := page.Click(link); err != nil {
-				return err
-			}
-			return shown(page, c)
-		}
+		return shown(page, c)
 	}
-	if err := page.Goto(path); err != nil {
-		return err
+	if err := d.follow(page, c.app, w); err != nil {
+		return &broken{fmt.Errorf("the walk %s: %w", strings.Join(w.names(), " › "), err)}
 	}
 	return shown(page, c)
+}
+
+// broken is a walk the app does not let a person take: a transition that
+// does not lead where the graph says, a place no transition reaches. It
+// fails the step, not only the place.
+type broken struct{ err error }
+
+func (b *broken) Error() string { return b.err.Error() }
+func (b *broken) Unwrap() error { return b.err }
+
+// opened is the answer of opening a place's screen: its data, or why the
+// place is not applicable; err — the step fails.
+func (d *Driver) opened(ctx context.Context, page Page, s *step, c cand, path string) (*screenData, string, error) {
+	w, err := d.route(ctx, s, c)
+	if err == nil {
+		var resp0 Response
+		q, full := d.params(s, c)
+		if !full {
+			q = d.someParams(s, c)
+		}
+		resp0, err = page.Expect(func(method, u string) bool {
+			return method == "GET" && urlPath(u) == c.dataPath() && sameParams(u, q)
+		}, func() error { return d.open(page, c, path, w) })
+		return d.parsed(c, resp0, err)
+	}
+	return d.parsed(c, nil, err)
+}
+
+// parsed is the opened screen's data from its answer, or why the place is
+// not applicable; err — the step fails.
+func (d *Driver) parsed(c cand, resp Response, err error) (*screenData, string, error) {
+	var b *broken
+	switch {
+	case errors.As(err, &b):
+		return nil, "", b
+	case errors.Is(err, errNoScreen):
+		return nil, "the place is hidden", nil
+	case errors.Is(err, errUnreachable):
+		return nil, err.Error(), nil
+	case errors.Is(err, errNoRecord):
+		return nil, "no transition leads to the record: its data answer an error", nil
+	case err != nil:
+		return nil, "the screen did not open: " + err.Error(), nil
+	}
+	body, err := resp.Body()
+	if err != nil {
+		return nil, "", err
+	}
+	sd := &screenData{}
+	if c.root() {
+		// The manifest: the states of the app's root layout.
+		var m struct {
+			States map[string]nodeState `json:"states"`
+		}
+		if err := json.Unmarshal(body, &m); err != nil {
+			return nil, "", fmt.Errorf("the manifest: %w", err)
+		}
+		sd.Nodes = m.States
+	} else if err := json.Unmarshal(body, sd); err != nil {
+		return nil, "", fmt.Errorf("screen data: %w", err)
+	}
+	return sd, "", nil
 }
 
 // rowNode is the table or list node in whose row the place stands, or 0.
@@ -470,57 +698,56 @@ func rowNode(n *reasonr.UINode) int {
 	return 0
 }
 
-func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
-	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.Expect(func(method, u string) bool {
-		return method == "GET" && urlPath(u) == dataPath
-	}, func() error { return d.open(page, c, path) })
-	if errors.Is(err, errNoScreen) {
-		return nil, "the place is hidden", nil
+// prefilled reports whether an input starts with a value of the row, the
+// data or the event the place stands in.
+func prefilled(a reasonr.UIArg) bool {
+	return a.From == reasonr.UIFromRow || a.From == reasonr.UIFromData || a.From == reasonr.UIFromEvent
+}
+
+// rowKeyOf is the step's value that names the row a place stands in: the
+// target when the row gives it, else the row's identifier argument (a
+// person's pin of an agent: the agent's row, the person from the screen;
+// a record created from a row: the row's id, not the new record's).
+func rowKeyOf(s *step, n *reasonr.UINode) json.RawMessage {
+	if t := n.Bind.Target; t != nil && t.From == reasonr.UIFromRow {
+		return s.target
 	}
-	if err != nil {
-		return nil, "the screen did not open: " + err.Error(), nil
+	for _, a := range n.Bind.Args {
+		if f := cmpOr(a.Field, a.Name); a.From == reasonr.UIFromRow && (f == "id" || strings.HasSuffix(f, "Id")) {
+			return s.args[a.Name]
+		}
+	}
+	return s.target
+}
+
+func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+	sd, why, err := d.opened(ctx, page, s, c, path)
+	if why != "" || err != nil {
+		return nil, why, err
 	}
 	// A place the server hid (the caller may not run it in the record's
 	// state, or at all) is not waited for on the page.
-	if hiddenNode(resp, c.screen, c.node.ID) {
+	if hiddenIn(sd, c.screen, c.node.ID) {
 		return nil, "the place is hidden", nil
 	}
-	if why, err := targetShown(resp, s, c); why != "" || err != nil {
+	if why, err := targetIn(sd, s, c); why != "" || err != nil {
 		return nil, why, err
+	}
+	if c.place.Param != "" {
+		return d.call(ctx, page, s, c)
 	}
 	var scope *Loc
 	if list := rowNode(c.node); list != 0 {
-		listPlace := ""
-		for _, p := range c.app.Places {
-			if p.Screen == c.screen.Name && p.Node == list {
-				listPlace = p.Name
-			}
+		listPlace := placeName(c.app, c.screen.Name, list)
+		id := unquote(rowKeyOf(s, c.node))
+		ok, err := d.findRow(page, listPlace, id)
+		if err != nil {
+			return nil, "", err
 		}
-		id := unquote(s.target)
+		if !ok {
+			return nil, "no row " + id, nil
+		}
 		item := At("item:" + listPlace + ":" + id)
-		for i := 0; ; i++ {
-			if page.Count(item) > 0 {
-				break
-			}
-			more := At("more:" + listPlace)
-			if page.Count(more) == 0 || i > 50 {
-				return nil, "no row " + id, nil
-			}
-			// More adds rows, the next numbered page replaces them: either
-			// way the rows change.
-			rows := "item:" + listPlace + ":"
-			before, err := page.Labels(rows)
-			if err != nil {
-				return nil, "", err
-			}
-			if err := page.Click(more); err != nil {
-				return nil, "", err
-			}
-			if !changed(page, rows, before, d.r.Timeout) {
-				return nil, "no row " + id, nil
-			}
-		}
 		scope = &item
 	}
 	in := func(label string) Loc {
@@ -530,10 +757,18 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 		return scope.In(label)
 	}
 	name := c.place.Name
-	if _, err := page.WaitFor(3*time.Second, false, in("place:"+name)); err != nil {
+	place := in("place:" + name)
+	// The place, or a control that holds it (a "⋯" menu, plan 0067).
+	if _, err := page.WaitFor(3*time.Second, true, place, Loc{Holds: "place:" + name, Within: scope}, HolderOf("place:"+name)); err != nil {
 		return nil, "the place is hidden", nil
 	}
-	if open := in("open:" + name); page.Count(open) > 0 {
+	if err := d.reveal(page, place); err != nil {
+		return nil, "", &broken{err}
+	}
+	if open := in("open:" + name); page.Count(open) > 0 || page.Count(HolderOf("open:"+name)) > 0 {
+		if err := d.reveal(page, open); err != nil {
+			return nil, "", &broken{err}
+		}
 		if err := page.Click(open); err != nil {
 			return nil, "", err
 		}
@@ -560,7 +795,15 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 		}
 		label := "input:" + name + "." + a.Name
 		if !d.hasInput(page, label) {
-			return nil, "no input " + a.Name, nil
+			// A value of the row or the data a control without a form
+			// (a Button) passes as it is.
+			if prefilled(a) && page.Count(HolderOf(label)) == 0 {
+				continue
+			}
+			// An input on a wizard's later step: its Next holds it (plan 0067).
+			if page.Count(HolderOf(label)) == 0 || d.reveal(page, At(label)) != nil || !d.hasInput(page, label) {
+				return nil, "no input " + a.Name, nil
+			}
 		}
 		var x any
 		_ = json.Unmarshal(v, &x)
@@ -568,7 +811,7 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 			return nil, "", err
 		}
 	}
-	suffix := "/app/" + c.app.Name + "/" + c.screen.Name + "/" + strconv.Itoa(c.node.ID)
+	suffix := c.postPath()
 	if s.mi.Create && s.target != nil {
 		// A create command: the engine issues the identifier, and the test
 		// chose it. The runtime sends the target the test puts here, and the
@@ -583,9 +826,170 @@ func (d *Driver) command(ctx context.Context, page Page, s *step, c cand, path s
 	if page.Count(submit) == 0 {
 		submit = Loc{Label: "submit:" + name, Last: true} // the form dialog is outside the row
 	}
-	resp, err = page.Expect(func(method, u string) bool {
+	if err := d.reveal(page, submit); err != nil {
+		return nil, "", &broken{err}
+	}
+	return d.press(ctx, page, s, suffix, submit)
+}
+
+// postPath is the address a place's command is posted to; the app's root is _app.
+func (c cand) postPath() string {
+	screen := c.screen.Name
+	if c.root() {
+		screen = "_app"
+	}
+	return "/app/" + c.app.Name + "/" + screen + "/" + strconv.Itoa(c.node.ID)
+}
+
+// call runs a step through a primitive's control that calls its command
+// (compiler plan 0067): call:<place>[:<row>], the one whose passed values
+// are the step's; the values it does not pass, the person types into its
+// form (input:<place>.<name>). A control that holds it (a thumb down that
+// asks why) is pressed first.
+func (d *Driver) call(ctx context.Context, page Page, s *step, c cand) (*reasonr.Step, string, error) {
+	// The control of the step's record (its row, or the record the
+	// primitive passes as the target), else the primitive's one.
+	label := "call:" + c.place.Name
+	// The record the control stands at: the target, or an identifier the
+	// primitive passes (a report of a message: a new report, the message's row).
+	var keys, keyArgs []string
+	if s.target != nil {
+		keys, keyArgs = append(keys, unquote(s.target)), append(keyArgs, "")
+	}
+	for _, a := range c.node.Bind.Args {
+		if v := s.args[a.Name]; a.From == reasonr.UIFromProvided && strings.HasSuffix(a.Name, "Id") && v != nil && string(v) != "null" {
+			keys, keyArgs = append(keys, unquote(v)), append(keyArgs, a.Name)
+		}
+	}
+	rowArg := "" // the argument the row gives: the control passes it, not the step
+	if len(keys) > 0 {
+		locs := []Loc{At(label), HolderOf(label)}
+		for _, k := range keys {
+			locs = append(locs, At(label+":"+k), HolderOf(label+":"+k))
+		}
+		// The primitive draws its controls once its data come.
+		_, _ = page.WaitFor(d.r.timeout(), true, locs...)
+		for i, k := range keys {
+			withRow := label + ":" + k
+			if i == 0 && rowNode(c.node) != 0 || page.Count(At(withRow)) > 0 || page.Count(HolderOf(withRow)) > 0 {
+				label, rowArg = withRow, keyArgs[i]
+				break
+			}
+		}
+	}
+	var given []reasonr.UIArg
+	for _, a := range c.node.Bind.Args {
+		if a.From == reasonr.UIFromProvided && a.Name != rowArg && s.args[a.Name] != nil && string(s.args[a.Name]) != "null" {
+			given = append(given, a)
+		}
+	}
+	find := func() (Loc, []reasonr.UIArg, bool) {
+		for n := len(given); n >= 0; n-- {
+			for _, sub := range subsets(given, n) {
+				l := At(label)
+				if n > 0 {
+					l.Values = valuesJSON(s, sub)
+				} else if len(given) > 0 {
+					l.Bare = true // one that fixes values passes others than the step's
+				}
+				if page.Count(l) > 0 {
+					var rest []reasonr.UIArg
+					for _, a := range given {
+						if !slices.ContainsFunc(sub, func(x reasonr.UIArg) bool { return x.Name == a.Name }) {
+							rest = append(rest, a)
+						}
+					}
+					return l, rest, true
+				}
+			}
+		}
+		return Loc{}, nil, false
+	}
+	_, _ = page.WaitFor(3*time.Second, true, At(label), HolderOf(label))
+	l, rest, ok := find()
+	if !ok || len(rest) > 0 {
+		// A holder shows the control that passes more of the values: a
+		// dialog asking for the rest. It is pressed once: the dialog then
+		// covers it, and what it shows is what there is.
+		if page.Count(HolderOf(label)) > 0 {
+			if err := page.Click(HolderOf(label)); err != nil {
+				return nil, "", err
+			}
+			_, _ = page.WaitFor(time.Second, true, Loc{Label: label, Values: "x"})
+			l2, rest2, ok2 := find()
+			if ok2 && (!ok || len(rest2) < len(rest)) {
+				// The holder showed the control (a dialog's): the rest is typed in it.
+				l, rest, ok = l2, rest2, true
+			}
+		}
+	}
+	if !ok {
+		return nil, "no control " + label, nil
+	}
+	if err := d.reveal(page, l); err != nil {
+		return nil, "", &broken{err}
+	}
+	for _, a := range rest {
+		typed := false
+		for _, il := range []string{"input:" + c.place.Name + "." + a.Name, "input:" + placeName(c.app, c.place.Screen, c.node.ID) + "." + a.Name} {
+			if page.Count(At(il)) > 0 {
+				if err := page.Type(At(il), unquote(s.args[a.Name])); err != nil {
+					return nil, "", err
+				}
+				typed = true
+				break
+			}
+		}
+		if !typed {
+			return nil, "no input " + a.Name + " for " + label, nil
+		}
+	}
+	return d.press(ctx, page, s, c.postPath(), l)
+}
+
+// subsets are the arguments' subsets of n elements, in their order.
+func subsets(args []reasonr.UIArg, n int) [][]reasonr.UIArg {
+	if n == 0 {
+		return [][]reasonr.UIArg{nil}
+	}
+	if len(args) < n {
+		return nil
+	}
+	var out [][]reasonr.UIArg
+	for _, rest := range subsets(args[1:], n-1) {
+		out = append(out, append([]reasonr.UIArg{args[0]}, rest...))
+	}
+	return append(out, subsets(args[1:], n)...)
+}
+
+// valuesJSON are the step's values of arguments as a control passes them: {"score":1}.
+func valuesJSON(s *step, args []reasonr.UIArg) string {
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, a := range args {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(a.Field)
+		if a.Field == "" {
+			k, _ = json.Marshal(a.Name)
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		var buf bytes.Buffer
+		_ = json.Compact(&buf, s.args[a.Name])
+		b.Write(buf.Bytes())
+	}
+	b.WriteByte('}')
+	return b.String()
+}
+
+// press presses a control that posts a command and checks the answer:
+// the step's result, what the user was shown.
+func (d *Driver) press(ctx context.Context, page Page, s *step, suffix string, control Loc) (*reasonr.Step, string, error) {
+	resp, err := page.Expect(func(method, u string) bool {
 		return method == "POST" && strings.HasSuffix(urlPath(u), suffix)
-	}, func() error { return page.Click(submit) })
+	}, func() error { return page.Click(control) })
 	if err != nil {
 		return nil, "", fmt.Errorf("the command response: %w", err)
 	}
@@ -681,13 +1085,19 @@ func (d *Driver) hasInput(page Page, label string) bool {
 
 // screenData is the screen data response.
 type screenData struct {
-	Nodes map[string]struct {
-		Data    json.RawMessage   `json:"data"`
-		Errors  []json.RawMessage `json:"errors"`
-		Hidden  bool              `json:"hidden"`
-		Pending bool              `json:"pending"`
-		Target  json.RawMessage   `json:"target"`
-	} `json:"nodes"`
+	Nodes map[string]nodeState `json:"nodes"`
+}
+
+// nodeState is a node's state in the screen data.
+type nodeState struct {
+	Data    json.RawMessage   `json:"data"`
+	Errors  []json.RawMessage `json:"errors"`
+	Hidden  bool              `json:"hidden"`
+	Pending bool              `json:"pending"`
+	Target  json.RawMessage   `json:"target"`
+	// Rows: a row's nodes visible in each row; Members: a section's members the caller sees.
+	Rows    map[string][]bool `json:"rows"`
+	Members []bool            `json:"members"`
 }
 
 // hiddenNode reports whether the screen data hides the node, or the caller
@@ -703,6 +1113,11 @@ func hiddenNode(resp Response, screen *reasonr.UIScreen, node int) bool {
 	if json.Unmarshal(body, &sd) != nil {
 		return false
 	}
+	return hiddenIn(&sd, screen, node)
+}
+
+// hiddenIn is hiddenNode of parsed screen data.
+func hiddenIn(sd *screenData, screen *reasonr.UIScreen, node int) bool {
 	for _, id := range append(ancestors(screen.Nodes, node), node) {
 		ns, ok := sd.Nodes[strconv.Itoa(id)]
 		if !ok {
@@ -712,6 +1127,20 @@ func hiddenNode(resp Response, screen *reasonr.UIScreen, node int) bool {
 			return true
 		}
 		if id != node && !ns.Pending && forbidden(ns.Errors) {
+			return true
+		}
+	}
+	return false
+}
+
+// errNoRecord: the place's record answers an error, so no walk reaches it.
+var errNoRecord = errors.New("no walk reaches the record")
+
+// failedIn reports whether the node of a place or one it stands in
+// answered an error in the screen data.
+func failedIn(sd *screenData, screen *reasonr.UIScreen, node int) bool {
+	for _, id := range append(ancestors(screen.Nodes, node), node) {
+		if ns, ok := sd.Nodes[strconv.Itoa(id)]; ok && !ns.Pending && len(ns.Errors) > 0 {
 			return true
 		}
 	}
@@ -748,18 +1177,10 @@ func ancestors(nodes []reasonr.UINode, id int) []int {
 // (a card's action) or the app computes it (the one surge policy): the
 // screen shows the step's target, or the place acts on another record and
 // does not fit the step.
-func targetShown(resp Response, s *step, c cand) (string, error) {
+func targetIn(sd *screenData, s *step, c cand) (string, error) {
 	t := c.node.Bind.Target
 	if t == nil || t.From != reasonr.UIFromData && t.From != reasonr.UIFromExpr || s.target == nil {
 		return "", nil
-	}
-	body, err := resp.Body()
-	if err != nil {
-		return "", err
-	}
-	var sd screenData
-	if err := json.Unmarshal(body, &sd); err != nil {
-		return "", fmt.Errorf("screen data: %w", err)
 	}
 	if t.From == reasonr.UIFromExpr {
 		// The record the app computes for the place (the one surge policy):
@@ -780,24 +1201,11 @@ func targetShown(resp Response, s *step, c cand) (string, error) {
 	return "", nil
 }
 
-func (d *Driver) query(page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
-	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.Expect(func(method, u string) bool {
-		return method == "GET" && urlPath(u) == dataPath
-	}, func() error { return d.open(page, c, path) })
-	if errors.Is(err, errNoScreen) {
-		return nil, "the place is hidden", nil
-	}
-	if err != nil {
-		return nil, "the screen did not open: " + err.Error(), nil
-	}
-	body, err := resp.Body()
-	if err != nil {
-		return nil, "", err
-	}
-	var sd screenData
-	if err := json.Unmarshal(body, &sd); err != nil {
-		return nil, "", fmt.Errorf("screen data: %w", err)
+func (d *Driver) query(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+	dataPath := c.dataPath()
+	sd, why, err := d.opened(ctx, page, s, c, path)
+	if why != "" || err != nil {
+		return nil, why, err
 	}
 	ns, ok := sd.Nodes[strconv.Itoa(c.node.ID)]
 	if !ok || ns.Hidden {
@@ -852,36 +1260,48 @@ func (d *Driver) query(page Page, s *step, c cand, path string) (*reasonr.Step, 
 	if st.Result, err = d.h.DecodeJSON(st.Arena, *s.mi.Result, data); err != nil {
 		return nil, "", fmt.Errorf("result: %w", err)
 	}
-	if v, err := page.Value(At("result:" + c.place.Name)); err != nil || v == "" {
-		if err != nil {
-			return nil, "", fmt.Errorf("result %s is not shown in the UI: %w", c.place.Name, err)
-		}
-		return nil, "", fmt.Errorf("result %s is not shown in the UI", c.place.Name)
+	if err := resultShown(page, c.place.Name, 2*time.Second); err != nil {
+		return nil, "", err
 	}
 	return st, "", nil
+}
+
+// resultShown waits until the place shows its result: after the filters
+// are entered the answer is in, but the screen draws it a moment later (a
+// table whose filter has no first value shows nothing until it does).
+func resultShown(page Page, place string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		v, err := page.Value(At("result:" + place))
+		if err != nil {
+			return fmt.Errorf("result %s is not shown in the UI: %w", place, err)
+		}
+		if v != "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("result %s is not shown in the UI", place)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // searched runs a step through a form input's search: it fills the form's
 // inputs the search reads with the step's values and opens the input, whose
 // primitive runs the search; the answer to the request with every value
 // is the step's result.
-func (d *Driver) searched(page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+func (d *Driver) searched(ctx context.Context, page Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	resp, err := page.Expect(func(method, u string) bool {
-		return method == "GET" && urlPath(u) == dataPath
-	}, func() error { return d.open(page, c, path) })
-	if errors.Is(err, errNoScreen) {
-		return nil, "the place is hidden", nil
-	}
-	if err != nil {
-		return nil, "the screen did not open: " + err.Error(), nil
+	sdp, why, err := d.opened(ctx, page, s, c, path)
+	if why != "" || err != nil {
+		return nil, why, err
 	}
 	// A form the server hid, or one acting on a card's record the card does
 	// not have (an agent's desk for one who is not an agent), is not waited
 	// for on the page.
-	if b, err := resp.Body(); err == nil {
-		var sd screenData
-		if json.Unmarshal(b, &sd) == nil {
+	{
+		sd := *sdp
+		{
 			if ns, ok := sd.Nodes[strconv.Itoa(c.search.node)]; ok && ns.Hidden {
 				return nil, "the place is hidden", nil
 			}
@@ -952,7 +1372,7 @@ func (d *Driver) searched(page Page, s *step, c cand, path string) (*reasonr.Ste
 		return nil, "inputs: " + err.Error(), nil
 	}
 	suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
-	resp, err = page.Expect(func(method, u string) bool {
+	resp, err := page.Expect(func(method, u string) bool {
 		return method == "GET" && urlPath(u) == suffix && searchArgs(u, c.search.param, asked)
 	}, func() error {
 		if err := page.Click(input); err != nil {
@@ -1073,6 +1493,27 @@ func withArgs(raw string, filters map[string]json.RawMessage) bool {
 	}
 	for name := range filters {
 		if v, ok := args[name]; !ok || string(v) == "null" {
+			return false
+		}
+	}
+	return true
+}
+
+// sameParams reports whether a screen data request carries the screen's
+// parameters: a walk may show the screen before with others (a list that
+// opens its own screen with a row's identifier).
+func sameParams(raw string, q url.Values) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	got := u.Query()
+	for k := range q {
+		if k == "_after" {
+			continue
+		}
+		g := got.Get(k)
+		if g == "" || g != norm(json.RawMessage(q.Get(k))) && norm(json.RawMessage(g)) != norm(json.RawMessage(q.Get(k))) {
 			return false
 		}
 	}

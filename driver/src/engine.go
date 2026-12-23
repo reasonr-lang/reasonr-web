@@ -29,6 +29,7 @@ func init() {
 type Engine struct {
 	place     string
 	navigate  string
+	direct    bool
 	artifacts string
 	headed    bool
 	timeout   time.Duration
@@ -46,7 +47,8 @@ func (e *Engine) Name() string { return "web" }
 
 func (e *Engine) Flags(fl *flag.FlagSet) {
 	fl.StringVar(&e.place, "place", "", "--driver web: steps go only through this place, for example Admin.AdminOrder:Order.Cancel")
-	fl.StringVar(&e.navigate, "navigate", "url", "--driver web: reach a screen by address (url) or from the menu (path)")
+	fl.BoolVar(&e.direct, "direct", false, "--driver web: open a place's screen by its address, not by walking to it from the app's start: quicker, no transition covered (compiler plan 0067)")
+	fl.StringVar(&e.navigate, "navigate", "path", "--driver web: walk to a screen from the app's start (path) or open it by address (url, as --direct)")
 	fl.StringVar(&e.artifacts, "artifacts", "", "--driver web: the directory of failure screenshots")
 	fl.BoolVar(&e.headed, "headed", false, "--driver web: show the browser window")
 	fl.DurationVar(&e.timeout, "timeout", 10*time.Second, "--driver web: waiting for a page element")
@@ -80,7 +82,7 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 	e.browsers = append(e.browsers, b)
 	r := &places.Runner{
 		URL: page, API: api, Model: model, Schema: m.Schema(), UI: m.UI(), Platform: platform,
-		Place: e.place, Navigate: e.navigate == "path", Artifacts: e.artifacts,
+		Place: e.place, Direct: e.direct || e.navigate == "url", Artifacts: e.artifacts,
 		Timeout: e.timeout, Open: b.open,
 	}
 	if e.rec != nil {
@@ -98,7 +100,7 @@ func (e *Engine) model(m *reasonr.Model, model, url string, api kind.TestAPIFact
 		return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Pick: func(context.Context, []kind.TestEntry) (int, error) { return -1, nil }}, nil
 	}
 	// The places no step went through: reasonrd test --coverage ui reports them.
-	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}
+	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered, Reruns: r.Reruns}
 	if e.rec != nil {
 		runs.Pick = lessonsOnly()
 	}

@@ -233,12 +233,18 @@ export class Api {
     node: number,
     target: Value,
     args: Record<string, Value>,
-    opts: { param?: string; params?: Record<string, Value> } = {},
+    opts: { param?: string; params?: Record<string, Value>; row?: Record<string, Value> } = {},
   ): Promise<CommandResult> {
     const headers: Record<string, string> = { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey() };
     this.auth(headers);
-    // The screen's parameters go along when the server computes the target from them.
-    const body = JSON.stringify(opts.params ? { target, args: tokens(args), params: opts.params } : { target, args: tokens(args) });
+    // The screen's parameters and the row's fields go along when the server
+    // computes the target from them.
+    const body = JSON.stringify({
+      target,
+      args: tokens(args),
+      ...(opts.params ? { params: opts.params } : {}),
+      ...(opts.row ? { row: opts.row } : {}),
+    });
     const q = opts.param ? "?" + new URLSearchParams({ param: opts.param }) : "";
     const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
     this.seen(resp);
@@ -422,6 +428,26 @@ export class Api {
       }
     })();
     return () => stop.abort();
+  }
+
+  /**
+   * streamText subscribes to an external system's stream for a record (plan
+   * 0065): the text as the system sends it, from now on; the returned
+   * function stops it. Nothing is kept: the system's answer is the field.
+   */
+  streamText(app: string, system: string, stream: string, key: Value, onText: (text: string) => void): () => void {
+    const path =
+      `/app/${encodeURIComponent(app)}/_streams/${encodeURIComponent(system)}/${encodeURIComponent(stream)}` +
+      `?key=${encodeURIComponent(JSON.stringify(key))}`;
+    return this.stream(path, (e) => {
+      if (e.event !== "text") return;
+      try {
+        const t = (JSON.parse(e.data) as { text?: unknown }).text;
+        if (typeof t === "string") onText(t);
+      } catch {
+        // a malformed chunk is dropped: the answer brings the whole text
+      }
+    });
   }
 
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */

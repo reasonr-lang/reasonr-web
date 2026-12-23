@@ -65,6 +65,31 @@ function Countdown({ value, rr }: Any) {
   );
 }
 
+/**
+ * StreamText (plan 0065): while the field is empty, the text an external
+ * system streams for the record; then the field, the system's whole answer.
+ * The subscription opens once the field is empty and closes when it is
+ * set or the primitive leaves the screen.
+ */
+function StreamText({ value, source, rr }: Any) {
+  const [text, setText] = useState("");
+  const src = useRef(source);
+  src.current = source;
+  const empty = value === undefined || value === null || value === "";
+  useEffect(() => {
+    if (!empty || typeof src.current !== "function") return;
+    setText("");
+    return src.current((t: string) => setText((x) => x + t));
+  }, [empty]);
+  const shown = empty ? text : String(value);
+  if (!shown) return null;
+  return (
+    <Typography.Paragraph {...rr.root} style={{ whiteSpace: "pre-wrap", marginBottom: 0 }} aria-busy={empty || undefined}>
+      {shown}
+    </Typography.Paragraph>
+  );
+}
+
 function KpiTile({ value, type, caption, rr }: Any) {
   const label = useLabel();
   return (
@@ -367,4 +392,4 @@ function SuggestInput(p: Any) {
 }
 
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, DevicePushToken, SuggestInput };
+export const more = { StateBadge, Stepper, Countdown, StreamText, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, DevicePushToken, SuggestInput };

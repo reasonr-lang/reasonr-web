@@ -30,6 +30,7 @@ export class Api {
     command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>, opts?: {
         param?: string;
         params?: Record<string, Value>;
+        row?: Record<string, Value>;
     }): Promise<CommandResult>;
     // (undocumented)
     data(app: string, screen: string, params: Record<string, Value>, after?: string): Promise<ScreenData>;
@@ -64,6 +65,7 @@ export class Api {
     screen(app: string, name: string, hash: string): Promise<Screen_2>;
     // (undocumented)
     session: Session | null;
+    streamText(app: string, system: string, stream: string, key: Value, onText: (text: string) => void): () => void;
     subscribe(on: (n: Notification_2) => void, onChange?: (position: number, types?: string[]) => void): () => void;
     training(app: string, tour: string): Promise<string>;
     upload(file: Blob, name: string, target?: string): Promise<UploadedFile>;
@@ -335,10 +337,12 @@ export interface Host {
         attrs?: Attrs;
         children?: ReactNode;
     }>;
+    calls?(label: string, values?: Record<string, Value>): Attrs;
     Hint?: ComponentType<{
         hint: string;
         children?: ReactNode;
     }>;
+    holds?(labels: string[]): Attrs;
     inputLabel(rr: string): Attrs;
     label(rr: string, value?: Value): Attrs;
     Link: ComponentType<{
@@ -369,6 +373,7 @@ export interface Item {
     key: string;
     // (undocumented)
     label?: string;
+    labels?: string[];
     // (undocumented)
     node: ReactNode;
     // (undocumented)
@@ -518,6 +523,8 @@ interface Node_2 {
     field?: string;
     // (undocumented)
     fieldType?: string;
+    // (undocumented)
+    frame?: boolean;
     hint?: string;
     // (undocumented)
     id: number;
@@ -541,6 +548,7 @@ interface Node_2 {
     primitive?: string;
     // (undocumented)
     rows?: boolean;
+    section?: Section;
     // (undocumented)
     text?: string;
     // (undocumented)
@@ -561,6 +569,7 @@ export interface NodeState {
     errors?: BusinessError[];
     // (undocumented)
     hidden?: boolean;
+    members?: boolean[];
     // (undocumented)
     pending?: boolean;
     // (undocumented)
@@ -632,6 +641,7 @@ export interface Place {
     name: string;
     // (undocumented)
     node: number;
+    param?: string;
     // (undocumented)
     screen?: string;
     // (undocumented)
@@ -651,6 +661,7 @@ export interface PrimValue {
     query?: Bind;
     // (undocumented)
     screen?: string;
+    stream?: Bind;
     // (undocumented)
     value?: Expr;
 }
@@ -703,6 +714,7 @@ export interface RowItem<Row> {
     key: string;
     // (undocumented)
     label?: string;
+    labels?: string[];
     // (undocumented)
     render(row: Row, index: number): ReactNode;
 }
@@ -723,6 +735,10 @@ export interface RowPatch {
 
 // @public
 export interface RR {
+    calls(param: string, row?: Value, values?: Record<string, Value>): Attrs;
+    holds(items: ReadonlyArray<{
+        labels?: string[];
+    }>): Attrs;
     // (undocumented)
     input(field: string): Attrs;
     // (undocumented)
@@ -827,6 +843,58 @@ export interface ScreenPatch {
 export function ScreenView(input: {
     env: ScreenEnv;
 }): JSX.Element;
+
+// @public
+export interface Section {
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    members: SectionMemberView[];
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    title?: string;
+}
+
+// @public
+export interface SectionFrame {
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    members: SectionMember[];
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export interface SectionMember {
+    current: boolean;
+    // (undocumented)
+    go(): void;
+    // (undocumented)
+    href: string;
+    // (undocumented)
+    icon?: string;
+    rr: Attrs;
+    // (undocumented)
+    screen: string;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export interface SectionMemberView {
+    // (undocumented)
+    args?: Arg[];
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    screen: string;
+    // (undocumented)
+    title?: string;
+}
 
 // @public
 export function sendReceipts(to: ((batch: Receipt[]) => void) | null): void;
