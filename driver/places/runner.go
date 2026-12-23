@@ -181,6 +181,9 @@ func (r *Runner) uncovered() []string {
 			continue // no transition is pressed
 		}
 		for _, e := range r.UI.Graph(a.Name) {
+			if e.Kind == reasonr.UIEdgeSection && r.used[arrived(e.To)] {
+				continue
+			}
 			if !r.used[e.Name] && r.coverable(a, e) {
 				out = append(out, e.Name)
 			}
@@ -230,10 +233,18 @@ func (r *Runner) took(at reasonr.StepAt, places []string, walks []walk, w walk) 
 			st.edges[n] = true
 		}
 	}
-	for _, n := range w.names() {
-		r.used[n] = true
+	for _, h := range w {
+		r.used[h.edge.Name] = true
+		r.used[arrived(h.edge.To)] = true
 	}
 }
+
+// arrived is the key of a screen a walk came to. A section's tabs are one
+// strip: pressing a tab works alike from whichever member is shown, so a
+// tab is covered once a walk came to its member — by the tab, by the
+// menu or by a row that opens the section — not once per member it was
+// pressed from.
+func arrived(screen string) string { return "arrived:" + screen }
 
 // forced is what the run run's step at takes: a rerun's place and transition.
 func (r *Runner) forced(run int, at reasonr.StepAt) (place, edge string) {
