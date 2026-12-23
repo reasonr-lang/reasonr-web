@@ -23,6 +23,33 @@ type Loc struct {
 	Within *Loc
 	// Last takes the last element of the label, not the first.
 	Last bool
+	// Holds finds a holder of the label instead (compiler plan 0067): a
+	// control that shows it when pressed (rr.holds: data-rr-holds on the
+	// web); Label is then empty.
+	Holds string
+	// Values narrows the label to the element whose passed values are
+	// these, in JSON (rr.calls: data-rr-values on the web).
+	Values string
+	// Visible takes only the elements shown.
+	Visible bool
+}
+
+// HolderOf is a shown holder of a label in the whole page.
+func HolderOf(label string) Loc { return Loc{Holds: label, Visible: true} }
+
+// String is the location as a failure names it.
+func (l Loc) String() string {
+	s := l.Label
+	if l.Holds != "" {
+		s = "a holder of " + l.Holds
+	}
+	if l.Values != "" {
+		s += " " + l.Values
+	}
+	if l.Within != nil {
+		s = l.Within.String() + " › " + s
+	}
+	return s
 }
 
 // At is a label in the whole page.

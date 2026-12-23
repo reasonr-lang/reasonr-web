@@ -340,6 +340,7 @@ export interface Host {
         hint: string;
         children?: ReactNode;
     }>;
+    holds?(labels: string[]): Attrs;
     inputLabel(rr: string): Attrs;
     label(rr: string, value?: Value): Attrs;
     Link: ComponentType<{
@@ -370,6 +371,7 @@ export interface Item {
     key: string;
     // (undocumented)
     label?: string;
+    labels?: string[];
     // (undocumented)
     node: ReactNode;
     // (undocumented)
@@ -519,6 +521,8 @@ interface Node_2 {
     field?: string;
     // (undocumented)
     fieldType?: string;
+    // (undocumented)
+    frame?: boolean;
     hint?: string;
     // (undocumented)
     id: number;
@@ -542,6 +546,7 @@ interface Node_2 {
     primitive?: string;
     // (undocumented)
     rows?: boolean;
+    section?: Section;
     // (undocumented)
     text?: string;
     // (undocumented)
@@ -562,6 +567,7 @@ export interface NodeState {
     errors?: BusinessError[];
     // (undocumented)
     hidden?: boolean;
+    members?: boolean[];
     // (undocumented)
     pending?: boolean;
     // (undocumented)
@@ -633,6 +639,7 @@ export interface Place {
     name: string;
     // (undocumented)
     node: number;
+    param?: string;
     // (undocumented)
     screen?: string;
     // (undocumented)
@@ -705,6 +712,7 @@ export interface RowItem<Row> {
     key: string;
     // (undocumented)
     label?: string;
+    labels?: string[];
     // (undocumented)
     render(row: Row, index: number): ReactNode;
 }
@@ -725,6 +733,10 @@ export interface RowPatch {
 
 // @public
 export interface RR {
+    calls(param: string, row?: Value, values?: Record<string, Value>): Attrs;
+    holds(items: ReadonlyArray<{
+        labels?: string[];
+    }>): Attrs;
     // (undocumented)
     input(field: string): Attrs;
     // (undocumented)
@@ -829,6 +841,58 @@ export interface ScreenPatch {
 export function ScreenView(input: {
     env: ScreenEnv;
 }): JSX.Element;
+
+// @public
+export interface Section {
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    members: SectionMemberView[];
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    title?: string;
+}
+
+// @public
+export interface SectionFrame {
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    members: SectionMember[];
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export interface SectionMember {
+    current: boolean;
+    // (undocumented)
+    go(): void;
+    // (undocumented)
+    href: string;
+    // (undocumented)
+    icon?: string;
+    rr: Attrs;
+    // (undocumented)
+    screen: string;
+    // (undocumented)
+    title: string;
+}
+
+// @public
+export interface SectionMemberView {
+    // (undocumented)
+    args?: Arg[];
+    // (undocumented)
+    icon?: string;
+    // (undocumented)
+    screen: string;
+    // (undocumented)
+    title?: string;
+}
 
 // @public
 export function sendReceipts(to: ((batch: Receipt[]) => void) | null): void;

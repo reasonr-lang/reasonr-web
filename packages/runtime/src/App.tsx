@@ -517,9 +517,12 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
     },
     after: () => after.current,
   };
+  // A section's member is framed by its section (compiler plan 0066): the
+  // frame shows the section's title and its tabs, not the member's.
+  const framed = view.nodes[0]?.frame === true;
   return (
     <section>
-      <h1>{view.title}</h1>
+      {!framed && <h1>{view.title}</h1>}
       <ScreenView env={env} />
     </section>
   );

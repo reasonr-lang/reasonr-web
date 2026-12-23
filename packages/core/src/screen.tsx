@@ -6,7 +6,7 @@
 // come from the host, the web's or the phone's (compiler plan 0044).
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, type Api } from "./api";
-import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
+import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, ScreenData, TypeView, Value } from "./types";
 import { formatMessage, formatValue, humanize, useLang, useT } from "./i18n";
 import { randomUUID } from "./uuid";
 import { receipt } from "./receipts";
@@ -29,6 +29,12 @@ export interface Item {
   primitive?: string;
   items?: Item[];
   params?: Record<string, Value>;
+  /**
+   * The test labels of what the element shows (compiler plan 0067): a
+   * catalog that hides it behind a control (a "⋯" menu) passes the
+   * elements to rr.holds, and a UI test presses the control to reach them.
+   */
+  labels?: string[];
 }
 
 /** An element of a row part: a caption and the row rendering. */
@@ -38,6 +44,29 @@ export interface RowItem<Row> {
   /** The row field the element shows: a column's. */
   field?: string;
   render(row: Row, index: number): ReactNode;
+  /** The test labels of what the element shows in a row (rr.holds). */
+  labels?: string[];
+}
+
+/** A member of a section as its frame shows it (compiler plan 0066). */
+export interface SectionMember {
+  screen: string;
+  title: string;
+  icon?: string;
+  href: string;
+  go(): void;
+  /** The member open now. */
+  current: boolean;
+  /** The test label of the member's link: put it on the tab. */
+  rr: Attrs;
+}
+
+/** A section's frame: its title (the record's fields filled in) and the members the user sees. */
+export interface SectionFrame {
+  name: string;
+  title: string;
+  icon?: string;
+  members: SectionMember[];
 }
 
 /** Pages by number (Table pages): the page shown, going to another. */
@@ -87,6 +116,18 @@ export interface RR {
   input(field: string): Attrs;
   result(value: Value): Attrs;
   item(row: Value): Attrs;
+  /**
+   * The attributes of a control that hides elements and shows them when
+   * pressed (compiler plan 0067): a "⋯" menu's button, a collapsed group's
+   * header, a wizard's Next. A UI test presses it to reach a label it holds.
+   */
+  holds(items: ReadonlyArray<{ labels?: string[] }>): Attrs;
+  /**
+   * The attributes of the control that calls a command parameter of the
+   * primitive (compiler plan 0067) for a row of its data with the values
+   * it passes: a thumb, a card's "Move to" item.
+   */
+  calls(param: string, row?: Value, values?: Record<string, Value>): Attrs;
 }
 
 /** Primitive implementations by name. */
@@ -109,6 +150,8 @@ export interface Host {
   Link: ComponentType<{ href: string; attrs: Attrs; go(): void; children?: ReactNode }>;
   /** The automatic UI: a primitive without an implementation (RFC §22.1). */
   Auto: ComponentType<Record<string, any>>;
+  /** The attributes of a control holding labels (rr.holds); data-rr-holds by default. */
+  holds?(labels: string[]): Attrs;
   /** save gives the user a downloaded file (a report's export, plan 0047): the browser's download, the phone's share sheet. */
   save?(file: Blob, name: string): Promise<void>;
   /**
@@ -285,16 +328,56 @@ export function inputId(label: string): string {
 
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
+  // A link to a screen (Link) carries link:<screen>: a UI test presses it on its way (plan 0067).
+  const link = !n.place && n.to && n.kind === "primitive" && n.primitive !== "Embed" ? attrs(env, "link:" + n.to.screen) : {};
   return {
     // A node's @hint goes on its root for the help mode (compiler plan 0059).
-    root: { ...(place && n.place ? attrs(env, "place:" + place) : {}), ...(n.hint ? { "data-rr-hint": n.hint } : {}) },
+    root: { ...link, ...(place && n.place ? attrs(env, "place:" + place) : {}), ...(n.hint ? { "data-rr-hint": n.hint } : {}) },
     submit: attrs(env, "submit:" + place),
     open: attrs(env, "open:" + place),
     more: attrs(env, "more:" + place),
     input: (field) => hostOf(env).inputLabel("input:" + place + "." + [...s.path, field].join(".")),
     result: (value) => attrs(env, "result:" + place, value),
     item: (row) => attrs(env, "item:" + place + ":" + rowID(row, env.view, place)),
+    holds: (items) => holdsAttrs(env, items.flatMap((it) => it.labels ?? [])),
+    calls: (param, row, values) => {
+      const p = paramPlace(env, n, param);
+      const a = attrs(env, "call:" + p + (row === undefined ? "" : ":" + rowID(row, env.view, p)));
+      if (values && Object.keys(values).length > 0) a["data-rr-values"] = JSON.stringify(values);
+      return a;
+    },
   };
+}
+
+/** holdsAttrs are a holder's attributes: the host's, else data-rr-holds. */
+function holdsAttrs(env: ScreenEnv, labels: string[]): Attrs {
+  const uniq = [...new Set(labels)];
+  if (uniq.length === 0) return {};
+  return hostOf(env).holds?.(uniq) ?? { "data-rr-holds": uniq.join(" ") };
+}
+
+/** paramPlace is the place of a node's command parameter: Node.param (compiler plan 0067). */
+function paramPlace(env: ScreenEnv, n: Node, param: string): string {
+  const screen = env.view.screen || undefined;
+  const p = (env.manifest.places ?? []).find((x) => x.param === param && x.node === n.id && (x.screen || undefined) === screen);
+  return p?.name ?? (n.place ?? "") + "." + param;
+}
+
+/**
+ * labelsOf are the test labels a node and the nodes inside it show: its
+ * place's, its inputs', its links', its primitive's calls (compiler plan
+ * 0067). A holder of the node holds them.
+ */
+function labelsOf(env: ScreenEnv, n: Node, place = ""): string[] {
+  const out: string[] = [];
+  const p = n.place ?? place;
+  if (n.place) out.push("place:" + n.place, "open:" + n.place, "submit:" + n.place);
+  if (n.kind === "field" && n.input && p) out.push("input:" + p + "." + (n.field ?? ""));
+  if (n.to && n.kind !== "on" && n.primitive !== "Embed") out.push("link:" + n.to.screen);
+  for (const m of n.section?.members ?? []) out.push("link:" + m.screen);
+  for (const pv of n.params ?? []) if (pv.command) out.push("call:" + paramPlace(env, n, pv.name));
+  for (const c of n.children ?? []) out.push(...labelsOf(env, c, p));
+  return out;
 }
 
 /** labelOf is the rr label of a label's attributes, whatever the host. */
@@ -333,6 +416,7 @@ function nodeOf(env: ScreenEnv, n: Node, s: Scope): ReactNode {
     case "field":
       return n.input ? <InputNode key={n.id} env={env} n={n} s={s} /> : <FieldNode key={n.id} env={env} n={n} s={s} />;
     case "primitive":
+      if (n.primitive === "Embed" && n.to) return <EmbedNode key={n.id} env={env} n={n} s={s} />;
       if (n.bind && !n.bind.command) return <QueryNode key={n.id} env={env} n={n} s={s} />;
       if (n.bind?.command) return <CommandNode key={n.id} env={env} n={n} s={s} />;
       return <Primitive key={n.id} env={env} n={n} s={s} extra={{}} />;
@@ -460,6 +544,7 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
       key: String(c.id),
       label: c.label,
       field: c.field,
+      labels: labelsOf(env, c, s.place),
       render: (row: Value, index: number) => {
         const rs: Scope = { ...s, value: row, rows: new Map(s.rows).set(rowNode, { value: row, index }) };
         return renderNode(env, c, rs);
@@ -470,6 +555,7 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
     const it: Item = {
       key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field,
       inputId: c.kind === "field" && c.input ? makeRR(env, c, s).input(c.field ?? "").id : undefined,
+      labels: labelsOf(env, c, s.place),
     };
     if (c.kind === "primitive" && c.primitive && c.children?.some((x) => x.to)) {
       it.primitive = c.primitive;
@@ -484,6 +570,7 @@ function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; ex
   const Impl = impl(env, n.primitive);
   const t = useT();
   const props: Record<string, unknown> = { ...structure(env, n, s, t), caption: n.label, rr: makeRR(env, n, s), node: n, ...extra };
+  if (n.frame && n.section) props.section = sectionFrame(env, n, s, extra.data);
   if (n.to) {
     const params: Record<string, Value> = {};
     for (const a of n.to.args ?? []) params[a.name] = resolve(env, a, s);
@@ -865,17 +952,96 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
 // A nested screen
 
 function EmbeddedScreen({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
+  const to = firstMember(env, n) ?? n.to;
+  const params = useMemo(() => {
+    const p: Record<string, Value> = {};
+    for (const a of to?.args ?? []) p[a.name] = resolve(env, a, s);
+    return p;
+  }, [env, to, s]);
+  if (n.section && !to) return null;
+  // A navigation item: a link with a caption.
+  const Link = hostOf(env).Link;
+  return (
+    <Link href={env.href(to?.screen ?? "", params)} attrs={attrs(env, "link:" + (n.to?.screen ?? ""))} go={() => env.navigate(to?.screen ?? "", params)}>
+      {n.label}
+    </Link>
+  );
+}
+
+/**
+ * firstMember is where a node that opens a section goes: its first member
+ * the user sees (compiler plan 0066); undefined — the node opens no section.
+ */
+function firstMember(env: ScreenEnv, n: Node): { screen: string; args?: Arg[] } | undefined {
+  if (!n.section) return undefined;
+  const seen = env.states[String(n.id)]?.members;
+  return n.section.members.find((_, i) => !seen || seen[i] !== false);
+}
+
+/** sectionFrame is a frame's section: its title from the record it reads, the members the user sees. */
+function sectionFrame(env: ScreenEnv, n: Node, s: Scope, data: Value): SectionFrame {
+  const sec = n.section!;
+  const seen = env.states[String(n.id)]?.members;
+  const record = data && typeof data === "object" ? (data as Record<string, Value>) : {};
+  const members: SectionMember[] = [];
+  sec.members.forEach((m, i) => {
+    if (seen && seen[i] === false) return;
+    const params: Record<string, Value> = {};
+    for (const a of m.args ?? []) params[a.name] = resolve(env, a, s);
+    members.push({
+      screen: m.screen, title: m.title ?? humanize(m.screen.slice(m.screen.lastIndexOf(".") + 1)), icon: m.icon,
+      href: env.href(m.screen, params), go: () => env.navigate(m.screen, params),
+      current: m.screen === env.view.screen, rr: attrs(env, "link:" + m.screen),
+    });
+  });
+  const title = sec.title ? formatMessage(sec.title, env.view.lang ?? env.manifest.lang, record) : "";
+  return { name: sec.name, title, icon: sec.icon, members };
+}
+
+// ---------------------------------------------------------------------------
+// An embedded screen
+
+/**
+ * EmbedNode shows another screen in place (compiler plan 0066): its own
+ * description and data, its own places; no title. It reads again when the
+ * screen around it does.
+ */
+function EmbedNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
+  const screen = n.to!.screen;
   const params = useMemo(() => {
     const p: Record<string, Value> = {};
     for (const a of n.to?.args ?? []) p[a.name] = resolve(env, a, s);
     return p;
   }, [env, n, s]);
-  // A navigation item: a link with a caption.
-  const Link = hostOf(env).Link;
+  const key = JSON.stringify(params);
+  const [view, setView] = useState<Screen | null>(null);
+  const [data, setData] = useState<ScreenData | null>(null);
+  const [failed, setFailed] = useState("");
+  const [reads, setReads] = useState(0);
+  const { api, manifest } = env;
+  useEffect(() => {
+    const hash = manifest.screens[screen];
+    if (!hash) return;
+    api.screen(manifest.app, screen, hash).then(setView, (e) => setFailed(String(e)));
+  }, [api, manifest, screen]);
+  useEffect(() => {
+    api.data(manifest.app, screen, JSON.parse(key) as Record<string, Value>, env.after?.()).then(setData, (e) => setFailed(String(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, manifest.app, screen, key, env.states, reads]);
+  const Box = hostOf(env).Box;
+  if (failed) return <Box attrs={attrs(env, "problem:" + screen)}>{failed}</Box>;
+  if (!view || !data) return null;
+  const inner: ScreenEnv = {
+    ...env, view, params: { ...params, ...data.params }, states: data.nodes,
+    reload: (pos) => {
+      setReads((k) => k + 1);
+      env.reload(pos);
+    },
+  };
   return (
-    <Link href={env.href(n.to?.screen ?? "", params)} attrs={attrs(env, "link:" + (n.to?.screen ?? ""))} go={() => env.navigate(n.to?.screen ?? "", params)}>
-      {n.label}
-    </Link>
+    <EnvContext.Provider value={inner}>
+      <Box attrs={attrs(env, "screen:" + manifest.app + "." + screen)}>{renderNodes(inner, view.nodes, rootScope())}</Box>
+    </EnvContext.Provider>
   );
 }
 

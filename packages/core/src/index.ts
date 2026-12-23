@@ -8,7 +8,7 @@ export { actAsHeader, commandDone, commandEvent, tenantHeader, withTenant, onCom
 export { useAssistant, type AssistantChat, type ChatEntry } from "./assistant";
 export {
   inputId, propName, renderRoot, rowID, ScreenContext, ScreenView, setHost, useLabel, useScreen,
-  type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type Sorting,
+  type Attrs, type EnumFilter, type Form, type Host, type Item, type Msg, type Paging, type QueryError, type Registry, type RowItem, type RR, type ScreenEnv, type SectionFrame, type SectionMember, type Sorting,
 } from "./screen";
 export { drivenByTest, receipt, sendReceipts, toursStartThemselves, type Receipt } from "./receipts";
 export { detectLang, deviceLang, dir, formatMessage, formatValue, humanize, LangContext, languages, locale, permissionLabel, pickLang, saveLang, savedLang, setServedTexts, translate, useLang, useT, type Lang, type LangState } from "./i18n";

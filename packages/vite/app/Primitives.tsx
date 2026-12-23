@@ -101,7 +101,7 @@ function typeViews(prog: UIProgram): Record<string, TypeView> {
 
 const rr = (label: string): RR => ({
   root: { "data-rr": label }, submit: {}, open: {}, more: {},
-  input: () => ({}), result: () => ({}), item: () => ({}),
+  input: () => ({}), result: () => ({}), item: () => ({}), holds: () => ({}), calls: () => ({}),
 });
 
 function Input({ Impl, p, s }: { Impl: ComponentType<any>; p: UIPrimitive; s: Sample }) {

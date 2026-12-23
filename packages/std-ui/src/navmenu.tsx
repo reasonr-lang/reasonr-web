@@ -4,7 +4,7 @@
 // browser per app and user.
 import { Input, Menu as AMenu, Typography, theme as antTheme } from "antd";
 import { useContext, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { useScreen, useT, type Item } from "@reasonr/runtime";
+import { useScreen, useT, type Item, type RR } from "@reasonr/runtime";
 import { MenuMode } from "./menu";
 
 /** The user's menu: pinned screens in order, and the groups they opened or closed. */
@@ -43,7 +43,7 @@ export function matches(label: string, query: string): boolean {
 
 const text = (it: Item) => it.label ?? it.screen ?? "";
 
-export function Menu({ children }: { children?: Item[] }) {
+export function Menu({ children, rr }: { children?: Item[]; rr?: RR }) {
   const mode = useContext(MenuMode);
   const { manifest, me } = useScreen();
   const t = useT();
@@ -89,7 +89,7 @@ export function Menu({ children }: { children?: Item[] }) {
     const rest = list.filter((it) => it.items || !isPinned(it.screen));
     const entry = (it: Item): Record<string, unknown> =>
       it.items
-        ? { key: it.key, label: text(it), children: it.items.map(entry) }
+        ? { key: it.key, label: <span {...(rr?.holds?.(it.items) ?? {})}>{text(it)}</span>, children: it.items.map(entry) }
         : { key: it.key, label: it.node };
     return <AMenu mode="horizontal" selectable={false} items={[...pinned, ...rest].filter((it) => !it.items || it.items.length).map(entry) as never}
       style={{ justifyContent: "center", borderBottom: 0 }} />;
@@ -160,7 +160,7 @@ export function Menu({ children }: { children?: Item[] }) {
             const isOpen = prefs.open[label] ?? !it.params?.collapsed;
             return (
               <div key={it.key} data-rr={"group:" + label}>
-                <button type="button" className="rr-menu-group" aria-expanded={isOpen}
+                <button type="button" className="rr-menu-group" aria-expanded={isOpen} {...(isOpen ? {} : rr?.holds?.(it.items) ?? {})}
                   onClick={() => update({ ...prefs, open: { ...prefs.open, [label]: !isOpen } })}>
                   <span aria-hidden>{isOpen ? "▾" : "▸"}</span>{label}
                 </button>

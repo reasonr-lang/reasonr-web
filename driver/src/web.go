@@ -120,12 +120,30 @@ func sel(label string) string {
 	return "[data-rr=" + string(b) + "]"
 }
 
+// selOf is a location's CSS selector: its label, or a holder of it
+// (data-rr-holds, compiler plan 0067), the values passed, shown only.
+func selOf(l places.Loc) string {
+	s := sel(l.Label)
+	if l.Holds != "" {
+		b, _ := json.Marshal(l.Holds)
+		s = "[data-rr-holds~=" + string(b) + "]"
+	}
+	if l.Values != "" {
+		b, _ := json.Marshal(l.Values)
+		s += "[data-rr-values=" + string(b) + "]"
+	}
+	if l.Visible {
+		s += ":visible"
+	}
+	return s
+}
+
 // all is every element of l.
 func (p *page_) all(l places.Loc) playwright.Locator {
 	if l.Within == nil {
-		return p.page.Locator(sel(l.Label))
+		return p.page.Locator(selOf(l))
 	}
-	return p.loc(*l.Within).Locator(sel(l.Label))
+	return p.loc(*l.Within).Locator(selOf(l))
 }
 
 // loc is the element of l: the first, or the last.

@@ -12,9 +12,11 @@
 // from the place's API response and compared with the shown ones. A query
 // in then goes through the query's place: the value of the result:… label.
 //
-// One command can be called from several places (RFC §22.10): the test
-// runs k times, k being the largest number of applicable places of one
-// step; in the i-th run a step takes the i-th place (cyclically).
+// One command can be called from several places (RFC §22.10), and a
+// screen reached by several walks (compiler plan 0067): a test runs once,
+// and a step takes the place and the walk its place in the sources picks,
+// so that the tests spread over them; what no test went through, a test
+// that could have goes through again after the suite (Reruns).
 package places
 
 import (
@@ -24,6 +26,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,8 +51,10 @@ type Runner struct {
 	Platform string
 	// Place: run the steps only through this place (--place).
 	Place string
-	// Navigate: go to a screen from the menu (--navigate path), not by address.
-	Navigate bool
+	// Direct: open a place's screen by its address (--direct), not by
+	// walking to it from the app's start: quicker, but no transition is
+	// pressed or covered (compiler plan 0067).
+	Direct bool
 	// Artifacts is the directory of failure screenshots; "" — no screenshots.
 	Artifacts string
 	Timeout   time.Duration // waiting for an element; 0 — 10 s
@@ -64,7 +69,29 @@ type Runner struct {
 	used    map[string]bool
 	systems map[string]bool // the roles of the model's external systems
 	shots   int
+	graphs  map[string]*graphOf
+	// steps are what each step could take, by its place in the sources;
+	// reruns the runs after the suite, by run number less one.
+	steps  map[string]*stepRec
+	reruns []force
 }
+
+// stepRec is what a step could take in its first run: the places it could
+// fill the screen of, the transitions of the walks found to them.
+type stepRec struct {
+	at     reasonr.StepAt
+	places map[string]bool
+	edges  map[string]bool
+}
+
+// force is what a rerun's step takes: a place, a transition.
+type force struct {
+	at          reasonr.StepAt
+	place, edge string
+}
+
+// timeout is the wait for an element.
+func (r *Runner) timeout() time.Duration { return r.Timeout }
 
 // Start prepares the runner.
 func (r *Runner) Start() {
@@ -72,6 +99,7 @@ func (r *Runner) Start() {
 		r.Timeout = 10 * time.Second
 	}
 	r.used = map[string]bool{}
+	r.steps = map[string]*stepRec{}
 	r.systems = map[string]bool{}
 	for i := range r.Schema.Types {
 		if t := &r.Schema.Types[i]; t.Kind == reasonr.TypeExternal && t.Role != "" {
@@ -90,16 +118,54 @@ func (r *Runner) NewRunDriver(ctx context.Context, run int) (reasonr.Driver, fun
 	return d, func() { _ = h.Close(context.WithoutCancel(ctx)) }, nil
 }
 
-// Runs is the number of runs of a test: the largest number of places of a
-// step in the first run (port.TestRuns.Runs).
-func (r *Runner) Runs(d reasonr.Driver) int { return max(1, d.(*Driver).places) }
+// Runs is the number of runs of a test (port.TestRuns.Runs): one, the
+// places and the walks spread over the tests (compiler plan 0067).
+func (r *Runner) Runs(reasonr.Driver) int { return 1 }
 
-// Uncovered gives the app places no step went through (--coverage ui);
-// the apps of a module the model requires are left out, its own tests
-// cover them, and so are the apps of another platform.
+// Reruns are the runs after the suite (port.TestRuns.Reruns): for each
+// place and transition no step went through, the first step (by its place
+// in the sources) that could have, once more.
+func (r *Runner) Reruns() []kind.Rerun {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	keys := make([]string, 0, len(r.steps))
+	for k := range r.steps {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	first := func(has func(*stepRec) bool) *stepRec {
+		for _, k := range keys {
+			if has(r.steps[k]) {
+				return r.steps[k]
+			}
+		}
+		return nil
+	}
+	r.reruns = nil
+	for _, name := range r.uncovered() {
+		if st := first(func(s *stepRec) bool { return s.places[name] }); st != nil {
+			r.reruns = append(r.reruns, force{at: st.at, place: name})
+		} else if st := first(func(s *stepRec) bool { return s.edges[name] }); st != nil {
+			r.reruns = append(r.reruns, force{at: st.at, edge: name})
+		}
+	}
+	out := make([]kind.Rerun, len(r.reruns))
+	for i, f := range r.reruns {
+		out[i] = kind.Rerun{At: f.at, Run: i + 1}
+	}
+	return out
+}
+
+// Uncovered gives the app places and transitions no step went through
+// (--coverage ui); the apps of a module the model requires are left out,
+// its own tests cover them, and so are the apps of another platform.
 func (r *Runner) Uncovered() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.uncovered()
+}
+
+func (r *Runner) uncovered() []string {
 	var out []string
 	for i := range r.UI.Apps {
 		a := &r.UI.Apps[i]
@@ -111,9 +177,76 @@ func (r *Runner) Uncovered() []string {
 				out = append(out, p.Name)
 			}
 		}
+		if r.Direct {
+			continue // no transition is pressed
+		}
+		for _, e := range r.UI.Graph(a.Name) {
+			if !r.used[e.Name] && r.coverable(a, e) {
+				out = append(out, e.Name)
+			}
+		}
 	}
 	sort.Strings(out)
 	return out
+}
+
+// coverable reports whether a test may have to take a transition: it
+// leads to a screen with a place, or one embedding a screen with a place.
+func (r *Runner) coverable(a *reasonr.UIApp, e reasonr.UIEdge) bool {
+	has := func(screen string) bool {
+		for _, p := range a.Places {
+			if p.Screen == screen {
+				return true
+			}
+		}
+		return false
+	}
+	if has(e.To) {
+		return true
+	}
+	for _, x := range r.UI.Graph(a.Name) {
+		if x.From == e.To && x.Kind == reasonr.UIEdgeEmbed && has(x.To) {
+			return true
+		}
+	}
+	return false
+}
+
+// took records what a step could take and the walk it took.
+func (r *Runner) took(at reasonr.StepAt, places []string, walks []walk, w walk) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := at.File + ":" + strconv.Itoa(at.Line)
+	st := r.steps[key]
+	if st == nil {
+		st = &stepRec{at: at, places: map[string]bool{}, edges: map[string]bool{}}
+		r.steps[key] = st
+	}
+	for _, p := range places {
+		st.places[p] = true
+	}
+	for _, x := range walks {
+		for _, n := range x.names() {
+			st.edges[n] = true
+		}
+	}
+	for _, n := range w.names() {
+		r.used[n] = true
+	}
+}
+
+// forced is what the run run's step at takes: a rerun's place and transition.
+func (r *Runner) forced(run int, at reasonr.StepAt) (place, edge string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if run < 1 || run > len(r.reruns) {
+		return "", ""
+	}
+	f := r.reruns[run-1]
+	if f.at != at {
+		return "", ""
+	}
+	return f.place, f.edge
 }
 
 // on reports whether the runner's platform runs the app.
@@ -133,7 +266,6 @@ type Driver struct {
 	h       kind.TestAPI
 	run     int
 	section reasonr.Section
-	places  int // the largest number of applicable places of a step
 }
 
 var (
@@ -269,11 +401,35 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 		}
 		return d.unavailable(fmt.Sprintf("no place %s.%s for %s", ti.Name, mi.Name, s.who)), nil
 	}
-	d.places = max(d.places, len(cands))
-	var hidden []string
+	// The places spread over the tests by the step's place in the
+	// sources; a rerun's place comes first (compiler plan 0067).
+	at, _ := reasonr.StepOf(ctx)
+	s.at = at
+	s.key = at.File + ":" + strconv.Itoa(at.Line)
+	s.place, s.edge = d.r.forced(d.run, at)
+	start := spread(s.key, len(cands))
+	order := make([]cand, 0, len(cands))
 	for i := range cands {
-		c := cands[(d.run+i)%len(cands)]
-		st, why, err := d.at(ctx, s, c, i == len(cands)-1)
+		order = append(order, cands[(start+i)%len(cands)])
+	}
+	if s.place != "" {
+		slices.SortStableFunc(order, func(a, b cand) int {
+			return boolInt(b.place.Name == s.place) - boolInt(a.place.Name == s.place)
+		})
+	}
+	var could []string
+	for _, c := range cands {
+		if c.search == nil {
+			if _, ok := d.params(s, c); ok {
+				could = append(could, c.place.Name)
+			}
+		}
+	}
+	d.r.took(at, could, nil, nil)
+	var hidden []string
+	for i := range order {
+		c := order[i]
+		st, why, err := d.at(ctx, s, c, i == len(order)-1)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.place.Name, err)
 		}
@@ -360,4 +516,11 @@ func (r *Runner) calledByPrimitive(typ, method string) bool {
 		}
 	}
 	return false
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

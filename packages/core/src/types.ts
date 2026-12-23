@@ -85,7 +85,26 @@ export interface Node {
   place?: string;
   /** What the help mode tells of the node (@hint, compiler plan 0059). */
   hint?: string;
+  /** The section of a frame (frame) or of a menu item or a link that opens it (compiler plan 0066). */
+  section?: Section;
+  frame?: boolean;
   children?: Node[];
+}
+
+/** A section: its title ({field} of the frame's data) and its members in order (compiler plan 0066). */
+export interface Section {
+  name: string;
+  title?: string;
+  icon?: string;
+  members: SectionMemberView[];
+}
+
+/** A member of a section: its screen, title, icon and the link's parameters. */
+export interface SectionMemberView {
+  screen: string;
+  title?: string;
+  icon?: string;
+  args?: Arg[];
 }
 
 /** A tour of the app (compiler plan 0059): steps over its screens. */
@@ -144,6 +163,8 @@ export interface Place {
   type: string;
   method: string;
   command?: boolean;
+  /** The command parameter of the node's primitive the place calls (compiler plan 0067). */
+  param?: string;
 }
 
 export interface Manifest {
@@ -203,6 +224,8 @@ export interface NodeState {
   hidden?: boolean;
   pending?: boolean;
   rows?: Record<string, boolean[]>;
+  /** Which of a section's members the user sees, in order (compiler plan 0066). */
+  members?: boolean[];
 }
 
 export interface ScreenData {

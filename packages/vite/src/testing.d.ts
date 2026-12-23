@@ -43,3 +43,10 @@ export function testScreen(opts?: { screens?: Record<string, string>; types?: Re
 
 /** Renders an element on a test screen (testScreen); the result has env. */
 export function renderOnScreen(ui: ReactElement, env?: TestScreen): RenderResult & { env: TestScreen };
+
+/**
+ * expectReachable checks that a UI test reaches every place a primitive
+ * renders (compiler plan 0067): each labelled element is shown or held by
+ * a shown control (rr.holds), and no submit is disabled while idle.
+ */
+export function expectReachable(container: Element): void;

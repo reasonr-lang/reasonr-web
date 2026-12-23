@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ScreenContext, type Paging, type RR, type ScreenEnv, type Sorting } from "@reasonr/runtime";
 import { primitives } from "@reasonr/std-ui";
 
-const rr: RR = { root: { "data-rr": "table" }, submit: {}, open: {}, more: { "data-rr-more": "" }, input: () => ({}), result: () => ({}), item: () => ({}) };
+const rr: RR = { root: { "data-rr": "table" }, submit: {}, open: {}, more: { "data-rr-more": "" }, input: () => ({}), result: () => ({}), item: () => ({}), holds: () => ({}), calls: () => ({}) };
 
 function show(props: { sorting?: Sorting; paging?: Paging; total?: number; hasMore?: boolean }) {
   const env = { api: {}, manifest: { lang: "en" }, view: { screen: "Geo.Cities" }, registry: primitives, params: {}, states: {} } as unknown as ScreenEnv;
