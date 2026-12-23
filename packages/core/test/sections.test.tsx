@@ -97,7 +97,7 @@ describe("an embedded screen", () => {
     const e = env({
       api: api as unknown as ScreenEnv["api"],
       view: { version: 1, app: "Console", screen: "Agents.BaseView", lang: "en", platform: "web", title: "Base view",
-        nodes: [{ id: 1, kind: "primitive", primitive: "Embed", to: { screen: "Knowledge.BasePage", args: [param("baseId", "Knowledge.KnowledgeBase.Id")] } }] },
+        nodes: [{ id: 1, kind: "primitive", primitive: "EmbedScreen", to: { screen: "Knowledge.BasePage", args: [param("baseId", "Knowledge.KnowledgeBase.Id")] } }] },
       params: { baseId: "b7" },
     });
     const r = render(<ScreenView env={e} />);

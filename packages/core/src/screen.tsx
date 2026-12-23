@@ -329,7 +329,7 @@ export function inputId(label: string): string {
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
   // A link to a screen (Link) carries link:<screen>: a UI test presses it on its way (plan 0067).
-  const link = !n.place && n.to && n.kind === "primitive" && n.primitive !== "Embed" ? attrs(env, "link:" + n.to.screen) : {};
+  const link = !n.place && n.to && n.kind === "primitive" && n.primitive !== "EmbedScreen" ? attrs(env, "link:" + n.to.screen) : {};
   return {
     // A node's @hint goes on its root for the help mode (compiler plan 0059).
     root: { ...link, ...(place && n.place ? attrs(env, "place:" + place) : {}), ...(n.hint ? { "data-rr-hint": n.hint } : {}) },
@@ -373,7 +373,7 @@ function labelsOf(env: ScreenEnv, n: Node, place = ""): string[] {
   const p = n.place ?? place;
   if (n.place) out.push("place:" + n.place, "open:" + n.place, "submit:" + n.place);
   if (n.kind === "field" && n.input && p) out.push("input:" + p + "." + (n.field ?? ""));
-  if (n.to && n.kind !== "on" && n.primitive !== "Embed") out.push("link:" + n.to.screen);
+  if (n.to && n.kind !== "on" && n.primitive !== "EmbedScreen") out.push("link:" + n.to.screen);
   for (const m of n.section?.members ?? []) out.push("link:" + m.screen);
   for (const pv of n.params ?? []) if (pv.command) out.push("call:" + paramPlace(env, n, pv.name));
   for (const c of n.children ?? []) out.push(...labelsOf(env, c, p));
@@ -416,7 +416,7 @@ function nodeOf(env: ScreenEnv, n: Node, s: Scope): ReactNode {
     case "field":
       return n.input ? <InputNode key={n.id} env={env} n={n} s={s} /> : <FieldNode key={n.id} env={env} n={n} s={s} />;
     case "primitive":
-      if (n.primitive === "Embed" && n.to) return <EmbedNode key={n.id} env={env} n={n} s={s} />;
+      if (n.primitive === "EmbedScreen" && n.to) return <EmbedNode key={n.id} env={env} n={n} s={s} />;
       if (n.bind && !n.bind.command) return <QueryNode key={n.id} env={env} n={n} s={s} />;
       if (n.bind?.command) return <CommandNode key={n.id} env={env} n={n} s={s} />;
       return <Primitive key={n.id} env={env} n={n} s={s} extra={{}} />;
