@@ -233,12 +233,18 @@ export class Api {
     node: number,
     target: Value,
     args: Record<string, Value>,
-    opts: { param?: string; params?: Record<string, Value> } = {},
+    opts: { param?: string; params?: Record<string, Value>; row?: Record<string, Value> } = {},
   ): Promise<CommandResult> {
     const headers: Record<string, string> = { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey() };
     this.auth(headers);
-    // The screen's parameters go along when the server computes the target from them.
-    const body = JSON.stringify(opts.params ? { target, args: tokens(args), params: opts.params } : { target, args: tokens(args) });
+    // The screen's parameters and the row's fields go along when the server
+    // computes the target from them.
+    const body = JSON.stringify({
+      target,
+      args: tokens(args),
+      ...(opts.params ? { params: opts.params } : {}),
+      ...(opts.row ? { row: opts.row } : {}),
+    });
     const q = opts.param ? "?" + new URLSearchParams({ param: opts.param }) : "";
     const resp = await withRetry(() => fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}${q}`, { method: "POST", headers, body }));
     this.seen(resp);

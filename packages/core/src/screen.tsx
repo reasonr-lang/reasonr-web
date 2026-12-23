@@ -6,7 +6,7 @@
 // come from the host, the web's or the phone's (compiler plan 0044).
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ApiError, type Api } from "./api";
-import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, ScreenData, TypeView, Value } from "./types";
+import type { Arg, BusinessError, Expr, Manifest, Node, NodeState, Notification, Screen, ScreenData, TypeView, Value } from "./types";
 import { formatMessage, formatValue, humanize, useLang, useT } from "./i18n";
 import { randomUUID } from "./uuid";
 import { receipt } from "./receipts";
@@ -360,6 +360,22 @@ function holdsAttrs(env: ScreenEnv, labels: string[]): Attrs {
   const uniq = [...new Set(labels)];
   if (uniq.length === 0) return {};
   return hostOf(env).holds?.(uniq) ?? { "data-rr-holds": uniq.join(" ") };
+}
+
+/**
+ * rowFields are the row fields an expression reads (a target computed from
+ * a row: [Profile.Id(Key(kind: kind))]): the server computes it with them.
+ */
+export function rowFields(e: Expr | undefined, s: Pick<Scope, "rows">): Record<string, Value> | undefined {
+  const out: Record<string, Value> = {};
+  const walk = (x: Expr | undefined) => {
+    for (const a of x?.args ?? []) {
+      if (a.from === "row" && a.field) out[a.field] = get(s.rows.get(a.node ?? 0)?.value, a.field);
+      if (a.from === "expr") walk(a.expr);
+    }
+  };
+  walk(e);
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** paramPlace is the place of a node's command parameter: Node.param (compiler plan 0067). */
@@ -914,7 +930,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       const computed = b.target?.from === "expr" && !!b.target.expr?.func;
       let r: Awaited<ReturnType<typeof env.api.command>>;
       try {
-        r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params } : {});
+        r = await env.api.command(env.manifest.app, placeScreen(env), n.id, target, args, computed ? { params: env.params, row: rowFields(b.target!.expr, s) } : {});
       } catch (e) {
         receipt("failed", env.view.screen); // the command did not arrive (compiler plan 0048, O4)
         throw e;
