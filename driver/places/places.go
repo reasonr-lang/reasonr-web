@@ -665,9 +665,10 @@ func prefilled(a reasonr.UIArg) bool {
 
 // rowKeyOf is the step's value that names the row a place stands in: the
 // target when the row gives it, else the row's identifier argument (a
-// person's pin of an agent: the agent's row, the person from the screen).
+// person's pin of an agent: the agent's row, the person from the screen;
+// a record created from a row: the row's id, not the new record's).
 func rowKeyOf(s *step, n *reasonr.UINode) json.RawMessage {
-	if t := n.Bind.Target; t == nil || t.From == reasonr.UIFromRow {
+	if t := n.Bind.Target; t != nil && t.From == reasonr.UIFromRow {
 		return s.target
 	}
 	for _, a := range n.Bind.Args {

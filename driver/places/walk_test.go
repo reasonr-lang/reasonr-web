@@ -43,4 +43,10 @@ func TestRowKeyOf(t *testing.T) {
 	if got := string(rowKeyOf(s, fromRow)); got != `"ann"` {
 		t.Errorf("target from the row: %s, want the target", got)
 	}
+	// A record created from a row (no target: the engine issues the new
+	// id) stands in the row its identifier argument names.
+	created := &reasonr.UINode{Bind: &reasonr.UIBind{Args: []reasonr.UIArg{{Name: "agentId", From: reasonr.UIFromRow, Field: "agentId"}}}}
+	if got := string(rowKeyOf(s, created)); got != `"a1"` {
+		t.Errorf("a record created from a row: %s, want the row's", got)
+	}
 }
