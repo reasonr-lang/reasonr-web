@@ -99,7 +99,7 @@ export function renderOnScreen(ui, env = testScreen()) {
 }
 
 /** The labels of the places a UI test presses or reads (compiler plan 0067). */
-const reached = /^(place|open|submit|input|link|call|item|more):/;
+const reached = /^(place|open|submit|input|link|call|item|more)(:|$)/;
 
 /** hidden reports whether an element or one it stands in is not shown: display none, visibility hidden, the hidden attribute. */
 function hidden(el) {
@@ -127,7 +127,7 @@ export function expectReachable(container) {
     const label = el.getAttribute("data-rr");
     if (!reached.test(label)) continue;
     if (hidden(el) && !held.has(label)) problems.push(`${label} is hidden and no shown control holds it (rr.holds)`);
-    if (label.startsWith("submit:") && (el.disabled || el.getAttribute("aria-disabled") === "true") && !el.closest('[aria-busy="true"]')) {
+    if (/^submit(:|$)/.test(label) && (el.disabled || el.getAttribute("aria-disabled") === "true") && !el.closest('[aria-busy="true"]')) {
       problems.push(`${label} is disabled while the primitive is not busy: submit, and the server says why`);
     }
   }
