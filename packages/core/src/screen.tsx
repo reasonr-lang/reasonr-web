@@ -152,6 +152,8 @@ export interface Host {
   Auto: ComponentType<Record<string, any>>;
   /** The attributes of a control holding labels (rr.holds); data-rr-holds by default. */
   holds?(labels: string[]): Attrs;
+  /** The attributes of a control calling a primitive's command (rr.calls); data-rr and data-rr-values by default. */
+  calls?(label: string, values?: Record<string, Value>): Attrs;
   /** save gives the user a downloaded file (a report's export, plan 0047): the browser's download, the phone's share sheet. */
   save?(file: Blob, name: string): Promise<void>;
   /**
@@ -342,8 +344,12 @@ function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
     holds: (items) => holdsAttrs(env, items.flatMap((it) => it.labels ?? [])),
     calls: (param, row, values) => {
       const p = paramPlace(env, n, param);
-      const a = attrs(env, "call:" + p + (row === undefined ? "" : ":" + rowID(row, env.view, p)));
-      if (values && Object.keys(values).length > 0) a["data-rr-values"] = JSON.stringify(values);
+      const label = "call:" + p + (row === undefined ? "" : ":" + rowID(row, env.view, p));
+      const passed = values && Object.keys(values).length > 0 ? values : undefined;
+      const own = hostOf(env).calls?.(label, passed);
+      if (own) return own;
+      const a = attrs(env, label);
+      if (passed) a["data-rr-values"] = JSON.stringify(passed);
       return a;
     },
   };

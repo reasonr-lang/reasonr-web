@@ -336,6 +336,7 @@ export interface Host {
         attrs?: Attrs;
         children?: ReactNode;
     }>;
+    calls?(label: string, values?: Record<string, Value>): Attrs;
     Hint?: ComponentType<{
         hint: string;
         children?: ReactNode;
