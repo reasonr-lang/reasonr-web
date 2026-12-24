@@ -428,15 +428,7 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 			return boolInt(b.place.Name == s.place) - boolInt(a.place.Name == s.place)
 		})
 	}
-	var could []string
-	for _, c := range cands {
-		if c.search == nil {
-			if _, ok := d.params(s, c); ok {
-				could = append(could, c.place.Name)
-			}
-		}
-	}
-	d.r.took(at, could, nil, nil)
+	d.r.took(at, d.could(s, cands), nil, nil)
 	var hidden []string
 	for i := range order {
 		c := order[i]
@@ -460,6 +452,21 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 		return api()
 	}
 	return d.unavailable(strings.Join(hidden, "; ")), nil
+}
+
+// could are the places a step may take, for the reruns of the uncovered
+// ones: those whose screen parameters it gives, and those whose screen
+// the walk finds by the step's row (a share stopped from its chat).
+func (d *Driver) could(s *step, cands []cand) []string {
+	var out []string
+	for _, c := range cands {
+		if c.search == nil {
+			if _, ok := d.params(s, c); ok || d.byRow(c) {
+				out = append(out, c.place.Name)
+			}
+		}
+	}
+	return out
 }
 
 // onWeb reports whether an app not of the runner's platform (not for

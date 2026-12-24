@@ -68,3 +68,19 @@ func TestParamsArgFirst(t *testing.T) {
 		t.Fatalf("params: %v %v", q, full)
 	}
 }
+
+// TestCouldByRow: a command place in a row of a screen whose parameters
+// the step does not give is still a place the step may take — a rerun
+// walks to it by the row — so an uncovered one gets its rerun.
+func TestCouldByRow(t *testing.T) {
+	d := &Driver{h: noAfter{}, r: &Runner{}}
+	s := &step{ti: &reasonr.TypeInfo{Name: "Conversations.Share"}, target: json.RawMessage(`"share"`), args: map[string]json.RawMessage{}}
+	chat := &reasonr.UIScreen{Name: "Chat", Params: []reasonr.UIParam{{Name: "conversationId", Type: "Conversations.Conversation.Id"}}}
+	inRow := cand{app: &reasonr.UIApp{Name: "AgenticOS"}, screen: chat, place: reasonr.UIPlace{Name: "AgenticOS.Chat:Share.Revoke", Screen: "Chat", Command: true},
+		node: &reasonr.UINode{Bind: &reasonr.UIBind{Target: &reasonr.UIArg{Name: "share", From: reasonr.UIFromRow, Node: 7}}}}
+	noRow := cand{app: &reasonr.UIApp{Name: "AgenticOS"}, screen: chat, place: reasonr.UIPlace{Name: "AgenticOS.Chat:Share.Other", Screen: "Chat", Command: true},
+		node: &reasonr.UINode{Bind: &reasonr.UIBind{}}}
+	if got := d.could(s, []cand{inRow, noRow}); len(got) != 1 || got[0] != "AgenticOS.Chat:Share.Revoke" {
+		t.Fatalf("could: %v", got)
+	}
+}
