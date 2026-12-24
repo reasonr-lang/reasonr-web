@@ -1251,13 +1251,30 @@ func (d *Driver) query(ctx context.Context, page Page, s *step, c cand, path str
 	if st.Result, err = d.h.DecodeJSON(st.Arena, *s.mi.Result, data); err != nil {
 		return nil, "", fmt.Errorf("result: %w", err)
 	}
-	if v, err := page.Value(At("result:" + c.place.Name)); err != nil || v == "" {
-		if err != nil {
-			return nil, "", fmt.Errorf("result %s is not shown in the UI: %w", c.place.Name, err)
-		}
-		return nil, "", fmt.Errorf("result %s is not shown in the UI", c.place.Name)
+	if err := resultShown(page, c.place.Name, 2*time.Second); err != nil {
+		return nil, "", err
 	}
 	return st, "", nil
+}
+
+// resultShown waits until the place shows its result: after the filters
+// are entered the answer is in, but the screen draws it a moment later (a
+// table whose filter has no first value shows nothing until it does).
+func resultShown(page Page, place string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		v, err := page.Value(At("result:" + place))
+		if err != nil {
+			return fmt.Errorf("result %s is not shown in the UI: %w", place, err)
+		}
+		if v != "" {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("result %s is not shown in the UI", place)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // searched runs a step through a form input's search: it fills the form's
