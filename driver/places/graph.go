@@ -144,7 +144,7 @@ type appStates struct {
 }
 
 // walks are the walks to the screen of c with the parameters want, shortest first.
-func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]json.RawMessage, mustHold string) ([]walk, error) {
+func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]json.RawMessage, mustHold string, data []reasonr.UIArg) ([]walk, error) {
 	g := d.r.graph(c.app.Name)
 	leads := g.leads[c.screen.Name]
 	var root appStates
@@ -230,7 +230,13 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 				}
 				// A parameter named as one the place wants passes on by its
 				// name: a walk with another value of it leads to another record.
+				// A screen that opens records of its own kind (a chat's
+				// background topics) leads from another record to the one
+				// wanted: it is not cut off.
 				for k, v := range want {
+					if to == c.screen.Name && selfLeads(g, to) {
+						break
+					}
 					if got, ok := params[k]; ok && norm(got) != norm(v) {
 						debugf("walk: %s → %s: %s is %s", st.screen, e.To, k, got)
 						return
@@ -245,7 +251,7 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 				// Every walk to the place's screen counts, not only the first
 				// one to its state: a rerun takes another (plan 0067).
 				if to == c.screen.Name && matches(params, want) {
-					if mustHold == "" || d.holdsRow(ctx, s, c, params, mustHold) {
+					if (mustHold == "" || d.holdsRow(ctx, s, c, params, mustHold)) && (len(data) == 0 || d.holdsData(ctx, s, c, params, data)) {
 						out = append(out, ns.path)
 					}
 					return
@@ -286,6 +292,16 @@ func (d *Driver) walks(ctx context.Context, s *step, c cand, want map[string]jso
 	return out, nil
 }
 
+// selfLeads reports whether a screen has a transition to itself.
+func selfLeads(g *graphOf, screen string) bool {
+	for _, e := range g.from[screen] {
+		if e.To == screen {
+			return true
+		}
+	}
+	return false
+}
+
 // holdsRow reports whether the place's screen with these parameters shows
 // the row in the list the place stands in.
 func (d *Driver) holdsRow(ctx context.Context, s *step, c cand, params map[string]json.RawMessage, row string) bool {
@@ -303,6 +319,27 @@ func (d *Driver) holdsRow(ctx context.Context, s *step, c cand, params map[strin
 		}
 	}
 	return false
+}
+
+// holdsData reports whether the place's screen with these parameters shows
+// the record whose fields are the step's values of the arguments.
+func (d *Driver) holdsData(ctx context.Context, s *step, c cand, params map[string]json.RawMessage, data []reasonr.UIArg) bool {
+	q := url.Values{}
+	for name, v := range params {
+		q.Set(name, norm(v))
+	}
+	var sd screenData
+	if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil {
+		return false
+	}
+	for _, a := range data {
+		v, ok := argValue(a, params, &sd, nil, s.me)
+		if !ok || norm(v) != norm(s.args[a.Name]) {
+			debugf("walk: %s %v: %s is %s (node %d field %s), want %s", c.screen.Name, params, a.Name, v, a.Node, a.Field, s.args[a.Name])
+			return false
+		}
+	}
+	return true
 }
 
 // debugf writes the search's steps when REASONR_WALK_DEBUG is set.

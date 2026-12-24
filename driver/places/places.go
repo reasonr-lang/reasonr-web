@@ -398,6 +398,28 @@ func (d *Driver) byRow(c cand) bool {
 	return !d.r.Direct && !c.root() && c.place.Command && rowNode(c.node) != 0
 }
 
+// dataArgs are the step's values of a command place's arguments its
+// screen's data give (Connection.Create(serverUrl: url) on a registry
+// server's page): the walk finds the screen whose record holds them.
+func dataArgs(s *step, c cand) []reasonr.UIArg {
+	if !c.place.Command || c.node == nil || c.node.Bind == nil {
+		return nil
+	}
+	var out []reasonr.UIArg
+	for _, a := range c.node.Bind.Args {
+		if a.From == reasonr.UIFromData && s.args[a.Name] != nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// byData reports whether a command place whose screen parameters the step
+// does not give is found by the walk by its screen's record (dataArgs).
+func (d *Driver) byData(s *step, c cand) bool {
+	return !d.r.Direct && !c.root() && len(dataArgs(s, c)) > 0
+}
+
 // someParams are the screen parameters the step gives.
 func (d *Driver) someParams(s *step, c cand) url.Values {
 	q := url.Values{}
@@ -437,7 +459,7 @@ func (s *step) value(n *reasonr.UINode, a reasonr.UIArg) json.RawMessage {
 // step's last place: if it is not applicable either, a screenshot is saved.
 func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.Step, string, error) {
 	q, ok := d.params(s, c)
-	if !ok && !d.byRow(c) {
+	if !ok && !d.byRow(c) && !d.byData(s, c) {
 		return nil, "cannot fill the screen parameters of " + c.screen.Name, nil
 	}
 	if !c.place.Command {
@@ -538,7 +560,10 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 	q, full := d.params(s, c)
 	var row string // the row the screen's list must hold, when the step gives not all its parameters
 	if !full {
-		q, row = d.someParams(s, c), unquote(rowKeyOf(s, c.node))
+		q = d.someParams(s, c)
+		if rowNode(c.node) != 0 {
+			row = unquote(rowKeyOf(s, c.node))
+		}
 	}
 	want := map[string]json.RawMessage{}
 	for k := range q {
@@ -546,7 +571,11 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 			want[k] = json.RawMessage(q.Get(k))
 		}
 	}
-	walks, err := d.walks(ctx, s, c, want, row)
+	var data []reasonr.UIArg // the record the screen's data must show
+	if !full {
+		data = dataArgs(s, c)
+	}
+	walks, err := d.walks(ctx, s, c, want, row, data)
 	if err != nil {
 		return nil, err
 	}

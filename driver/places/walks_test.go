@@ -106,7 +106,7 @@ app(admin) Admin
 			c = cand{app: &ui.Apps[0], place: p, screen: page, node: page.Node(p.Node)}
 		}
 	}
-	walks, err := d.walks(context.Background(), &step{}, c, map[string]json.RawMessage{"noteId": json.RawMessage(`"n1"`)}, "")
+	walks, err := d.walks(context.Background(), &step{}, c, map[string]json.RawMessage{"noteId": json.RawMessage(`"n1"`)}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

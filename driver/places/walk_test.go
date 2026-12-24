@@ -84,3 +84,30 @@ func TestCouldByRow(t *testing.T) {
 		t.Fatalf("could: %v", got)
 	}
 }
+
+func TestEdgeTo(t *testing.T) {
+	if got := edgeTo("AgenticOS.Chat → Chat (open, Conversation.Tasks)"); got != "AgenticOS.Chat" {
+		t.Errorf("edgeTo: %q", got)
+	}
+	if got := edgeTo("arrived:Chat"); got != "" {
+		t.Errorf("edgeTo of a screen: %q", got)
+	}
+}
+
+func TestOtherApp(t *testing.T) {
+	edges := map[string]bool{"Embed.Chat → Chat (open, Conversation.Tasks)": true, "Embed → Chats (menu, Chats)": true}
+	if got := otherApp("AgenticOS.Chat → Chat (open, Conversation.Tasks)", edges); got != "Embed.Chat → Chat (open, Conversation.Tasks)" {
+		t.Errorf("otherApp: %q", got)
+	}
+	if got := otherApp("AgenticOS.Chat → Run (open, Run.Of)", edges); got != "" {
+		t.Errorf("otherApp of an edge no app has: %q", got)
+	}
+}
+
+func TestEdgeApp(t *testing.T) {
+	for edge, want := range map[string]string{"AgenticOS.Chat → Chat (open, Conversation.Tasks)": "AgenticOS", "Embed → Chats (menu, Chats)": "Embed"} {
+		if got := edgeApp(edge); got != want {
+			t.Errorf("edgeApp(%q) = %q, want %q", edge, got, want)
+		}
+	}
+}

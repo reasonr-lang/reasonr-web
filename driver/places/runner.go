@@ -147,6 +147,23 @@ func (r *Runner) Reruns() []kind.Rerun {
 			r.reruns = append(r.reruns, force{at: st.at, place: name})
 		} else if st := first(func(s *stepRec) bool { return s.edges[name] }); st != nil {
 			r.reruns = append(r.reruns, force{at: st.at, edge: name})
+		} else if st := first(func(s *stepRec) bool { return s.edges[otherApp(name, s.edges)] }); st != nil {
+			// The same transition of another app: its step walks it in this one.
+			r.reruns = append(r.reruns, force{at: st.at, edge: name})
+		} else if to := edgeTo(name); to != "" {
+			// No walk of a step went the transition's app's way (another
+			// app's place took the step): a step with a place on the
+			// screen it leads to walks there in its app.
+			if st := first(func(s *stepRec) bool {
+				for p := range s.places {
+					if strings.HasPrefix(p, to+":") {
+						return true
+					}
+				}
+				return false
+			}); st != nil {
+				r.reruns = append(r.reruns, force{at: st.at, edge: name})
+			}
 		}
 	}
 	out := make([]kind.Rerun, len(r.reruns))
@@ -427,6 +444,12 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 		slices.SortStableFunc(order, func(a, b cand) int {
 			return boolInt(b.place.Name == s.place) - boolInt(a.place.Name == s.place)
 		})
+	} else if s.edge != "" {
+		// A rerun for a transition goes through a place of its app.
+		app := edgeApp(s.edge)
+		slices.SortStableFunc(order, func(a, b cand) int {
+			return boolInt(b.app.Name == app) - boolInt(a.app.Name == app)
+		})
 	}
 	d.r.took(at, d.could(s, cands), nil, nil)
 	var hidden []string
@@ -454,6 +477,45 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 	return d.unavailable(strings.Join(hidden, "; ")), nil
 }
 
+// edgeApp is the app of a transition's name: "AgenticOS.Chat → Chat (…)",
+// "AgenticOS → Chats (menu, …)".
+func edgeApp(edge string) string {
+	if i := strings.IndexAny(edge, ". "); i > 0 {
+		return edge[:i]
+	}
+	return edge
+}
+
+// otherApp is a transition among edges that is the named one in another
+// app ("Embed.Chat → Chat (…)" for "AgenticOS.Chat → Chat (…)"), or "".
+func otherApp(name string, edges map[string]bool) string {
+	rest := strings.TrimPrefix(name, edgeApp(name))
+	if rest == name || !strings.Contains(name, " → ") {
+		return ""
+	}
+	for e := range edges {
+		if e != name && strings.HasSuffix(e, rest) && edgeApp(e)+rest == e {
+			return e
+		}
+	}
+	return ""
+}
+
+// edgeTo is the app and screen a transition leads to: "AgenticOS.Chat"
+// for "AgenticOS.Chat → Chat (open, Conversation.Tasks)"; "" for a name
+// that is not a transition's.
+func edgeTo(edge string) string {
+	i := strings.Index(edge, " → ")
+	if i < 0 {
+		return ""
+	}
+	rest := edge[i+len(" → "):]
+	if j := strings.Index(rest, " ("); j >= 0 {
+		rest = rest[:j]
+	}
+	return edgeApp(edge) + "." + rest
+}
+
 // could are the places a step may take, for the reruns of the uncovered
 // ones: those whose screen parameters it gives, and those whose screen
 // the walk finds by the step's row (a share stopped from its chat).
@@ -461,7 +523,7 @@ func (d *Driver) could(s *step, cands []cand) []string {
 	var out []string
 	for _, c := range cands {
 		if c.search == nil {
-			if _, ok := d.params(s, c); ok || d.byRow(c) {
+			if _, ok := d.params(s, c); ok || d.byRow(c) || d.byData(s, c) {
 				out = append(out, c.place.Name)
 			}
 		}
