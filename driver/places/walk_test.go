@@ -76,17 +76,17 @@ func TestCouldByRow(t *testing.T) {
 	d := &Driver{h: noAfter{}, r: &Runner{}}
 	s := &step{ti: &reasonr.TypeInfo{Name: "Conversations.Share"}, target: json.RawMessage(`"share"`), args: map[string]json.RawMessage{}}
 	chat := &reasonr.UIScreen{Name: "Chat", Params: []reasonr.UIParam{{Name: "conversationId", Type: "Conversations.Conversation.Id"}}}
-	inRow := cand{app: &reasonr.UIApp{Name: "AgenticOS"}, screen: chat, place: reasonr.UIPlace{Name: "AgenticOS.Chat:Share.Revoke", Screen: "Chat", Command: true},
+	inRow := cand{app: &reasonr.UIApp{Name: "Console"}, screen: chat, place: reasonr.UIPlace{Name: "Console.Chat:Share.Revoke", Screen: "Chat", Command: true},
 		node: &reasonr.UINode{Bind: &reasonr.UIBind{Target: &reasonr.UIArg{Name: "share", From: reasonr.UIFromRow, Node: 7}}}}
-	noRow := cand{app: &reasonr.UIApp{Name: "AgenticOS"}, screen: chat, place: reasonr.UIPlace{Name: "AgenticOS.Chat:Share.Other", Screen: "Chat", Command: true},
+	noRow := cand{app: &reasonr.UIApp{Name: "Console"}, screen: chat, place: reasonr.UIPlace{Name: "Console.Chat:Share.Other", Screen: "Chat", Command: true},
 		node: &reasonr.UINode{Bind: &reasonr.UIBind{}}}
-	if got := d.could(s, []cand{inRow, noRow}); len(got) != 1 || got[0] != "AgenticOS.Chat:Share.Revoke" {
+	if got := d.could(s, []cand{inRow, noRow}); len(got) != 1 || got[0] != "Console.Chat:Share.Revoke" {
 		t.Fatalf("could: %v", got)
 	}
 }
 
 func TestEdgeTo(t *testing.T) {
-	if got := edgeTo("AgenticOS.Chat → Chat (open, Conversation.Tasks)"); got != "AgenticOS.Chat" {
+	if got := edgeTo("Console.Chat → Chat (open, Conversation.Tasks)"); got != "Console.Chat" {
 		t.Errorf("edgeTo: %q", got)
 	}
 	if got := edgeTo("arrived:Chat"); got != "" {
@@ -96,16 +96,16 @@ func TestEdgeTo(t *testing.T) {
 
 func TestOtherApp(t *testing.T) {
 	edges := map[string]bool{"Embed.Chat → Chat (open, Conversation.Tasks)": true, "Embed → Chats (menu, Chats)": true}
-	if got := otherApp("AgenticOS.Chat → Chat (open, Conversation.Tasks)", edges); got != "Embed.Chat → Chat (open, Conversation.Tasks)" {
+	if got := otherApp("Console.Chat → Chat (open, Conversation.Tasks)", edges); got != "Embed.Chat → Chat (open, Conversation.Tasks)" {
 		t.Errorf("otherApp: %q", got)
 	}
-	if got := otherApp("AgenticOS.Chat → Run (open, Run.Of)", edges); got != "" {
+	if got := otherApp("Console.Chat → Run (open, Run.Of)", edges); got != "" {
 		t.Errorf("otherApp of an edge no app has: %q", got)
 	}
 }
 
 func TestEdgeApp(t *testing.T) {
-	for edge, want := range map[string]string{"AgenticOS.Chat → Chat (open, Conversation.Tasks)": "AgenticOS", "Embed → Chats (menu, Chats)": "Embed"} {
+	for edge, want := range map[string]string{"Console.Chat → Chat (open, Conversation.Tasks)": "Console", "Embed → Chats (menu, Chats)": "Embed"} {
 		if got := edgeApp(edge); got != want {
 			t.Errorf("edgeApp(%q) = %q, want %q", edge, got, want)
 		}

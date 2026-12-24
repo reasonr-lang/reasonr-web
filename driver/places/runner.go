@@ -477,8 +477,8 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 	return d.unavailable(strings.Join(hidden, "; ")), nil
 }
 
-// edgeApp is the app of a transition's name: "AgenticOS.Chat → Chat (…)",
-// "AgenticOS → Chats (menu, …)".
+// edgeApp is the app of a transition's name: "Console.Chat → Chat (…)",
+// "Console → Chats (menu, …)".
 func edgeApp(edge string) string {
 	if i := strings.IndexAny(edge, ". "); i > 0 {
 		return edge[:i]
@@ -487,7 +487,7 @@ func edgeApp(edge string) string {
 }
 
 // otherApp is a transition among edges that is the named one in another
-// app ("Embed.Chat → Chat (…)" for "AgenticOS.Chat → Chat (…)"), or "".
+// app ("Embed.Chat → Chat (…)" for "Console.Chat → Chat (…)"), or "".
 func otherApp(name string, edges map[string]bool) string {
 	rest := strings.TrimPrefix(name, edgeApp(name))
 	if rest == name || !strings.Contains(name, " → ") {
@@ -501,8 +501,8 @@ func otherApp(name string, edges map[string]bool) string {
 	return ""
 }
 
-// edgeTo is the app and screen a transition leads to: "AgenticOS.Chat"
-// for "AgenticOS.Chat → Chat (open, Conversation.Tasks)"; "" for a name
+// edgeTo is the app and screen a transition leads to: "Console.Chat"
+// for "Console.Chat → Chat (open, Conversation.Tasks)"; "" for a name
 // that is not a transition's.
 func edgeTo(edge string) string {
 	i := strings.Index(edge, " → ")
