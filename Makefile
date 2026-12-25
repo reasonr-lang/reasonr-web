@@ -56,6 +56,15 @@ api-diff:
 # (git config core.hooksPath .githooks) and first in a release, every
 # repository at once; acceptance — the slower checks, against the
 # services (REASONR_TEST_*), after it.
-.PHONY: commit acceptance
-commit: check
+.PHONY: commit acceptance npm-check
+commit: check npm-check
 acceptance:
+
+# The release's npm.yml publishing, run dry on the packages npm pack makes
+# of these directories: the command a release runs on its tarballs is the
+# one checked here (0.8.1's took a tarball's path for a GitHub repository).
+NPM_PACKAGES = packages/core packages/runtime packages/std-ui packages/vite
+npm-check:
+	@d=npm-check.tarballs; rm -rf $$d; mkdir $$d; trap 'rm -rf npm-check.tarballs' EXIT; \
+	for p in $(NPM_PACKAGES); do (cd $$p && npm pack --silent --pack-destination "$(CURDIR)/$$d" > /dev/null) || exit 1; done; \
+	.github/npm-publish.sh --dry-run $$d
