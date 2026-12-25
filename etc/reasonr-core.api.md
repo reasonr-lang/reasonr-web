@@ -30,6 +30,7 @@ export class Api {
     command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>, opts?: {
         param?: string;
         params?: Record<string, Value>;
+        row?: Record<string, Value>;
     }): Promise<CommandResult>;
     // (undocumented)
     data(app: string, screen: string, params: Record<string, Value>, after?: string): Promise<ScreenData>;
