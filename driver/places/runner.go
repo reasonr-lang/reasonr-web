@@ -74,6 +74,8 @@ type Runner struct {
 	// reruns the runs after the suite, by run number less one.
 	steps  map[string]*stepRec
 	reruns []force
+	// addressed are the places no walk reached, opened by their address.
+	addressed map[string]bool
 }
 
 // stepRec is what a step could take in its first run: the places it could
@@ -230,6 +232,20 @@ func (r *Runner) coverable(a *reasonr.UIApp, e reasonr.UIEdge) bool {
 		}
 	}
 	return false
+}
+
+// byAddress notes a place no walk reaches: its screen opens by its
+// address; the place is named once on the standard error.
+func (r *Runner) byAddress(place, why string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.addressed == nil {
+		r.addressed = map[string]bool{}
+	}
+	if !r.addressed[place] {
+		r.addressed[place] = true
+		fmt.Fprintf(os.Stderr, "ui: %s opened by its address: %s\n", place, why)
+	}
 }
 
 // took records what a step could take and the walk it took.

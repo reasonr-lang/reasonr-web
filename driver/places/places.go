@@ -587,14 +587,16 @@ func (d *Driver) route(ctx context.Context, s *step, c cand) (walk, error) {
 		if d.get(ctx, s, c.dataPath()+"?"+q.Encode(), &sd) != nil || hiddenIn(&sd, c.screen, c.node.ID) {
 			return nil, errNoScreen
 		}
-		// A record the screen's data answer an error for (one not found)
-		// is in no list to open: the UI does not let the step run.
+		// No walk to a place the data show: a list keeps the record behind
+		// a filter, or the step makes the record its screen shows. The
+		// screen opens by its address, as before the walk, and the place
+		// is named once.
+		why := "no transition leads there for " + s.who
 		if failedIn(&sd, c.screen, c.node.ID) {
-			return nil, errNoRecord
+			why = "its record's data answer an error (a record the step makes)"
 		}
-		// Not applicable: a step that expects an error the UI does not let
-		// a person make passes; any other fails with it (the VM's FailUI).
-		return nil, fmt.Errorf("%w: the place %s is on %s, no transition leads there for %s", errUnreachable, c.place.Name, c.screen.Name, s.who)
+		d.r.byAddress(c.place.Name, why)
+		return nil, nil
 	}
 	w := pick(walks, s.key, s.edge)
 	debugf("walk: picked %v (forced %q)", w.names(), s.edge)
