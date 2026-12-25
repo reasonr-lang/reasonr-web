@@ -82,13 +82,14 @@ func (ts Tours) play(ctx context.Context, t reasonr.UITour) (string, int) {
 	defer func() { _ = h.Close(context.WithoutCancel(ctx)) }()
 	a := reasonr.NewArena()
 	caller := reasonr.Caller{Kind: reasonr.CallerUser, Roles: []string{"admin"}}
-	for _, r := range t.Roles {
+	if len(t.Roles) > 0 {
+		// The tour's first role plays it: an actor type as one of its kind.
+		r := t.Roles[0]
 		if ti := ts.Schema.Lookup(r); ti != nil {
 			caller = reasonr.Caller{Kind: reasonr.CallerUser, Actor: ti.Ref, Subject: reasonr.ID(ti.Ref, reasonr.UUID([16]byte{0x70, 0x75}))}
 		} else {
 			caller = reasonr.Caller{Kind: reasonr.CallerUser, Roles: []string{r}}
 		}
-		break
 	}
 	auth, err := h.Auth(a, caller)
 	if err != nil {

@@ -70,7 +70,7 @@ export function vitestConfig({ ui, primitives }) {
       setupFiles: [`${app}/setup.ts`],
       // The test helpers (@reasonr/vite/testing) import the runtime's
       // TypeScript sources: Vite transforms them, Node would not.
-      server: { deps: { inline: [/@tycheg\/reasonr-/] } },
+      server: { deps: { inline: [/@reasonr\//] } },
     },
   };
 }
