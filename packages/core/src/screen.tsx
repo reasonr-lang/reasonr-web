@@ -162,6 +162,12 @@ export interface Host {
    * (data-rr-hint), which the web's help mode finds.
    */
   Hint?: ComponentType<{ hint: string; children?: ReactNode }>;
+  /**
+   * ReadOnly holds a read-only input (an extension's readonly, compiler
+   * plan 0068): the web's disables the controls inside, the phone's takes
+   * no touches; none — the input only ignores its changes.
+   */
+  ReadOnly?: ComponentType<{ children?: ReactNode }>;
 }
 
 let defaultHost: Host | undefined;
@@ -621,11 +627,14 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const rr = makeRR(env, n, s);
   const label = labelOf(rr.input(n.field ?? ""));
   useEffect(() => testHook(label, (v) => form?.set(path, v)), [label, form]);
-  return (
+  const input = (
     <Impl
       {...structure(env, n, inner)}
       value={value}
-      onChange={(v: Value) => form?.set(path, v)}
+      onChange={(v: Value) => {
+        if (!n.readOnly) form?.set(path, v);
+      }}
+      readOnly={n.readOnly}
       error={form?.error(path)}
       uploadFor={form?.method && path.length === 1 ? `${form.method}.${path[0]}` : undefined}
       type={n.fieldType}
@@ -634,6 +643,10 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       node={n}
     />
   );
+  // A read-only input keeps its value: the host's holder disables the
+  // controls inside, a catalog's own reads readOnly.
+  const ReadOnly = hostOf(env).ReadOnly;
+  return n.readOnly && ReadOnly ? <ReadOnly>{input}</ReadOnly> : input;
 }
 
 /**

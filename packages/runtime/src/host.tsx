@@ -61,6 +61,9 @@ export const webHost: Host = {
   Box,
   Link,
   Auto,
+  // A read-only input (compiler plan 0068): the browser disables the
+  // controls inside.
+  ReadOnly: ({ children }) => <fieldset disabled style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>{children}</fieldset>,
   // The browser downloads the file: a link to its content, clicked.
   save: async (file, name) => {
     const url = URL.createObjectURL(file);
