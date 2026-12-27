@@ -128,6 +128,13 @@ export interface RR {
    * it passes: a thumb, a card's "Move to" item.
    */
   calls(param: string, row?: Value, values?: Record<string, Value>): Attrs;
+  /**
+   * The attributes of a control choosing the query's order by a field (a
+   * table's column header): its value is the order it shows now, null — none
+   * of the field's. A UI test presses it until the order is the step's.
+   * Optional: an older implementation of the labels has none.
+   */
+  sort?(field: string, shown?: string): Attrs;
 }
 
 /** Primitive implementations by name. */
@@ -162,6 +169,12 @@ export interface Host {
    * (data-rr-hint), which the web's help mode finds.
    */
   Hint?: ComponentType<{ hint: string; children?: ReactNode }>;
+  /**
+   * ReadOnly holds a read-only input (an extension's readonly, compiler
+   * plan 0068): the web's disables the controls inside, the phone's takes
+   * no touches; none — the input only ignores its changes.
+   */
+  ReadOnly?: ComponentType<{ children?: ReactNode }>;
 }
 
 let defaultHost: Host | undefined;
@@ -352,6 +365,7 @@ function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
       if (passed) a["data-rr-values"] = JSON.stringify(passed);
       return a;
     },
+    sort: (field, shown) => attrs(env, "sort:" + place + "." + field, shown ?? null),
   };
 }
 
@@ -621,11 +635,14 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const rr = makeRR(env, n, s);
   const label = labelOf(rr.input(n.field ?? ""));
   useEffect(() => testHook(label, (v) => form?.set(path, v)), [label, form]);
-  return (
+  const input = (
     <Impl
       {...structure(env, n, inner)}
       value={value}
-      onChange={(v: Value) => form?.set(path, v)}
+      onChange={(v: Value) => {
+        if (!n.readOnly) form?.set(path, v);
+      }}
+      readOnly={n.readOnly}
       error={form?.error(path)}
       uploadFor={form?.method && path.length === 1 ? `${form.method}.${path[0]}` : undefined}
       type={n.fieldType}
@@ -634,6 +651,10 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       node={n}
     />
   );
+  // A read-only input keeps its value: the host's holder disables the
+  // controls inside, a catalog's own reads readOnly.
+  const ReadOnly = hostOf(env).ReadOnly;
+  return n.readOnly && ReadOnly ? <ReadOnly>{input}</ReadOnly> : input;
 }
 
 /**

@@ -33,6 +33,8 @@ export function testRR(root = "root") {
       const labels = items.flatMap((it) => it.labels ?? []);
       return labels.length ? { "data-rr-holds": labels.join(" ") } : {};
     },
+    // The control that chooses the order by a field (a column header): the order it shows.
+    sort: (field, shown) => ({ "data-rr": `sort:${field}`, "data-rr-value": JSON.stringify(shown ?? null) }),
     // The control that calls a command parameter: call:<param>[:<row's id>], the values it passes.
     calls: (param, row, values) => ({
       "data-rr": `call:${param}${row === undefined ? "" : ":" + rowKey(row)}`,

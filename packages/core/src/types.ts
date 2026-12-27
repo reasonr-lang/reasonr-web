@@ -70,6 +70,8 @@ export interface Node {
   field?: string;
   fieldType?: string;
   input?: boolean;
+  /** The input shows its value and is not edited: an extension's readonly (compiler plan 0068). */
+  readOnly?: boolean;
   key?: string;
   text?: string;
   label?: string;

@@ -179,7 +179,7 @@ function useRowTone(tone?: (row: Any) => unknown): (row: Any) => string | undefi
  * sortable is how a column sorts by the query's @sorts (plan 0026): the
  * order named as its field ascends, <field>Desc descends.
  */
-function sortable(c: RowItem<Any>, sorting?: Sorting): Any {
+function sortable(c: RowItem<Any>, rr: RR, sorting?: Sorting): Any {
   const orders = sorting?.orders ?? [];
   if (!c.field) return {};
   const up = orders.includes(c.field), down = orders.includes(c.field + "Desc");
@@ -187,7 +187,11 @@ function sortable(c: RowItem<Any>, sorting?: Sorting): Any {
   // No order chosen is the first one.
   const current = sorting!.current ?? orders[0];
   const order = current === c.field ? "ascend" : current === c.field + "Desc" ? "descend" : null;
-  return { sorter: true, sortOrder: order, sortDirections: [...(up ? ["ascend"] : []), ...(down ? ["descend"] : [])] };
+  const shown = order === "ascend" ? c.field : order === "descend" ? c.field + "Desc" : undefined;
+  return {
+    sorter: true, sortOrder: order, sortDirections: [...(up ? ["ascend"] : []), ...(down ? ["descend"] : [])],
+    onHeaderCell: () => rr.sort?.(c.field!, shown) ?? {},
+  };
 }
 
 function Table(p: Any) {
@@ -197,10 +201,12 @@ function Table(p: Any) {
   const paging = p.paging as Paging | undefined;
   const list = (p.columns ?? []) as RowItem<Any>[];
   const columns: Any[] = list.map((c) => ({
-    key: c.key, title: c.label, render: (_: unknown, row: Any, i: number) => c.render(row, i), ...sortable(c, sorting),
+    key: c.key, title: c.label, render: (_: unknown, row: Any, i: number) => c.render(row, i), ...sortable(c, p.rr, sorting),
   }));
-  // The order's input is the column headers, not a filter.
-  const filters = (p.filters as Item[] | undefined)?.filter((f) => !sorting || f.field !== sorting.param);
+  // The order's input is the column headers, not a filter, when they choose
+  // every order: one named as no column stays a filter.
+  const byHeaders = !!sorting && sorting.orders.every((o) => list.some((c) => c.field && (o === c.field || o === c.field + "Desc")));
+  const filters = (p.filters as Item[] | undefined)?.filter((f) => !byHeaders || f.field !== sorting!.param);
   const onSort = (_: unknown, __: unknown, sorter: Any) => {
     const s = Array.isArray(sorter) ? sorter[0] : sorter;
     if (!sorting) return;

@@ -1215,7 +1215,7 @@ func (d *Driver) query(ctx context.Context, page Page, s *step, c cand, path str
 		// A stream (plan 0047) is not read with the screen: its place
 		// downloads it as a file. The step enters the filters the user
 		// would, and its items are the same query's through the API.
-		if err := d.setInputs(page, c.place.Name, d.filters(s, c)); err != nil {
+		if err := d.enter(page, c, d.filters(s, c)); err != nil {
 			return nil, "filters: " + err.Error(), nil
 		}
 		st, err := s.api()
@@ -1227,9 +1227,10 @@ func (d *Driver) query(ctx context.Context, page Page, s *step, c cand, path str
 		suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
 		// The runtime asks again on each input: the answer is the one to
 		// the request with every filter entered.
+		order, want := orderOf(c, filters)
 		resp, err := page.Expect(func(method, u string) bool {
-			return method == "GET" && urlPath(u) == suffix && withArgs(u, filters)
-		}, func() error { return d.setInputs(page, c.place.Name, filters) })
+			return method == "GET" && urlPath(u) == suffix && withArgs(u, filters) && (order == "" || argIs(u, order, want))
+		}, func() error { return d.enter(page, c, filters) })
 		if err != nil {
 			return nil, "filters: " + err.Error(), nil
 		}
@@ -1477,6 +1478,97 @@ func (d *Driver) setInputs(page Page, place string, vals map[string]json.RawMess
 		}
 	}
 	return nil
+}
+
+// enter enters the step's filters on the place c: the inputs' values,
+// then the query's order (its @sorts) as the user chooses it — by a table's
+// column header, or by its input where the primitive shows one.
+func (d *Driver) enter(page Page, c cand, vals map[string]json.RawMessage) error {
+	order, want := orderOf(c, vals)
+	inputs := map[string]json.RawMessage{}
+	for name, v := range vals {
+		if name != order {
+			inputs[name] = v
+		}
+	}
+	if err := d.setInputs(page, c.place.Name, inputs); err != nil {
+		return err
+	}
+	if order == "" {
+		return nil
+	}
+	return d.chooseOrder(page, c.place.Name, order, want)
+}
+
+// orderOf is the filter of vals that chooses the query's order of the
+// place c, with the step's value: "" — the step keeps the order.
+func orderOf(c cand, vals map[string]json.RawMessage) (string, json.RawMessage) {
+	for _, a := range c.node.Bind.Args {
+		if v, ok := vals[a.Name]; ok && a.Sort {
+			return a.Name, v
+		}
+	}
+	return "", nil
+}
+
+// chooseOrder chooses the order want of the place's query, the value of
+// its parameter name. A column's header (sort:<place>.<field>) shows the
+// order named as its field and <field>Desc: each press goes on to the next
+// of them, then to none, and the header's value is the order it shows.
+func (d *Driver) chooseOrder(page Page, place, name string, want json.RawMessage) error {
+	var order string
+	if err := json.Unmarshal(want, &order); err != nil {
+		return fmt.Errorf("the order %s: %w", want, err)
+	}
+	locs := []Loc{At("sort:" + place + "." + order)}
+	if field, ok := strings.CutSuffix(order, "Desc"); ok && field != "" {
+		locs = append(locs, At("sort:"+place+"."+field))
+	}
+	input := At("input:" + place + "." + name)
+	locs = append(locs, input)
+	i, err := page.WaitFor(d.r.Timeout, true, locs...)
+	if err != nil {
+		return fmt.Errorf("no input %s: no column header chooses the order %s", name, order)
+	}
+	if locs[i] == input {
+		return d.setInputs(page, place, map[string]json.RawMessage{name: want})
+	}
+	head := locs[i]
+	for range 3 {
+		shown, err := page.Value(head)
+		if err != nil {
+			return err
+		}
+		if jsonEqual(json.RawMessage(shown), want) {
+			return nil
+		}
+		if err := page.Click(head); err != nil {
+			return err
+		}
+		for end := time.Now().Add(d.r.Timeout); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if now, err := page.Value(head); err != nil || now != shown {
+				break
+			}
+		}
+	}
+	if shown, err := page.Value(head); err == nil && jsonEqual(json.RawMessage(shown), want) {
+		return nil
+	}
+	return fmt.Errorf("the header %s does not choose the order %s", head.Label, order)
+}
+
+// argIs reports whether a place query's request gives the argument name
+// the value want.
+func argIs(raw, name string, want json.RawMessage) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(u.Query().Get("args")), &args); err != nil {
+		return false
+	}
+	return jsonEqual(args[name], want)
 }
 
 // withArgs reports whether a place query's request carries every filter:

@@ -387,6 +387,9 @@ export interface Host {
         go(): void;
         children?: ReactNode;
     }>;
+    ReadOnly?: ComponentType<{
+        children?: ReactNode;
+    }>;
     save?(file: Blob, name: string): Promise<void>;
 }
 
@@ -582,6 +585,7 @@ interface Node_2 {
     place?: string;
     // (undocumented)
     primitive?: string;
+    readOnly?: boolean;
     // (undocumented)
     rows?: boolean;
     section?: Section;
@@ -860,6 +864,7 @@ export interface RR {
     result(value: Value): Attrs;
     // (undocumented)
     root: Attrs;
+    sort?(field: string, shown?: string): Attrs;
     // (undocumented)
     submit: Attrs;
 }

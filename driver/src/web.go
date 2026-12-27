@@ -44,15 +44,24 @@ type browser struct {
 func launch(url string, timeout time.Duration, headed bool) (*browser, error) {
 	pw, err := playwright.Run(&playwright.RunOptions{Verbose: false})
 	if err != nil {
-		return nil, fmt.Errorf("playwright: %w (reasonrd web install)", err)
+		return nil, noStand{fmt.Errorf("playwright: %w (reasonrd web install)", err)}
 	}
 	b, err := pw.Chromium.Launch(playwright.BrowserTypeLaunchOptions{Headless: playwright.Bool(!headed)})
 	if err != nil {
 		_ = pw.Stop()
-		return nil, fmt.Errorf("chromium: %w (reasonrd web install)", err)
+		return nil, noStand{fmt.Errorf("chromium: %w (reasonrd web install)", err)}
 	}
 	return &browser{url: url, timeout: timeout, pw: pw, b: b}, nil
 }
+
+// noStand is an error of a browser that is not there: the engine reports
+// the tests as not run in the browser instead of failing the run (compiler
+// plan 0068).
+type noStand struct{ err error }
+
+func (e noStand) Error() string { return e.err.Error() }
+func (e noStand) Unwrap() error { return e.err }
+func (noStand) NoStand() bool   { return true }
 
 func (b *browser) close() {
 	_ = b.b.Close()

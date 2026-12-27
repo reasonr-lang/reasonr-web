@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ScreenContext, type Paging, type RR, type ScreenEnv, type Sorting } from "@reasonr/runtime";
 import { primitives } from "@reasonr/std-ui";
 
-const rr: RR = { root: { "data-rr": "table" }, submit: {}, open: {}, more: { "data-rr-more": "" }, input: () => ({}), result: () => ({}), item: () => ({}), holds: () => ({}), calls: () => ({}) };
+const rr: RR = { root: { "data-rr": "table" }, submit: {}, open: {}, more: { "data-rr-more": "" }, input: () => ({}), result: () => ({}), item: () => ({}), holds: () => ({}), calls: () => ({}),
+  sort: (field: string, shown?: string) => ({ "data-rr": "sort:" + field, "data-rr-value": JSON.stringify(shown ?? null) }) };
 
 function show(props: { sorting?: Sorting; paging?: Paging; total?: number; hasMore?: boolean }) {
   const env = { api: {}, manifest: { lang: "en" }, view: { screen: "Geo.Cities" }, registry: primitives, params: {}, states: {} } as unknown as ScreenEnv;
@@ -41,6 +42,13 @@ describe("table", () => {
     expect(set).toHaveBeenLastCalledWith(undefined);
   });
 
+  it("labels a sorting header with the order it shows for UI tests", () => {
+    const { container } = show({ sorting: { param: "order", orders: ["name", "nameDesc", "code"], current: "nameDesc", set: () => {} } });
+    expect(container.querySelector('th[data-rr="sort:name"]')?.getAttribute("data-rr-value")).toBe('"nameDesc"');
+    expect(container.querySelector('th[data-rr="sort:code"]')?.getAttribute("data-rr-value")).toBe("null");
+    expect(container.querySelector('th[data-rr="sort:region"]')).toBeNull();
+  });
+
   it("no order chosen is the first one", () => {
     const { container } = show({ sorting: { param: "order", orders: ["name", "nameDesc"], set: () => {} } });
     expect(container.querySelector("th")?.getAttribute("aria-sort")).toBe("ascending");
@@ -50,6 +58,11 @@ describe("table", () => {
     const { container } = show({ sorting: { param: "order", orders: ["name"], set: () => {} } });
     expect(container.querySelector('[data-rr="filter:order"]')).toBeNull();
     expect(container.querySelector('[data-rr="filter:inRegion"]')).not.toBeNull();
+  });
+
+  it("keeps the order's input when a header chooses not every order", () => {
+    const { container } = show({ sorting: { param: "order", orders: ["name", "byRegionAndName"], set: () => {} } });
+    expect(container.querySelector('[data-rr="filter:order"]')).not.toBeNull();
   });
 
   it("goes to a page by its number, with the total", () => {
