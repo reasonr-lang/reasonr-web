@@ -753,6 +753,7 @@ export interface RR {
     result(value: Value): Attrs;
     // (undocumented)
     root: Attrs;
+    sort?(field: string, shown?: string): Attrs;
     // (undocumented)
     submit: Attrs;
 }

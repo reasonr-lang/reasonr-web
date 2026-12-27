@@ -128,6 +128,13 @@ export interface RR {
    * it passes: a thumb, a card's "Move to" item.
    */
   calls(param: string, row?: Value, values?: Record<string, Value>): Attrs;
+  /**
+   * The attributes of a control choosing the query's order by a field (a
+   * table's column header): its value is the order it shows now, null — none
+   * of the field's. A UI test presses it until the order is the step's.
+   * Optional: an older implementation of the labels has none.
+   */
+  sort?(field: string, shown?: string): Attrs;
 }
 
 /** Primitive implementations by name. */
@@ -358,6 +365,7 @@ function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
       if (passed) a["data-rr-values"] = JSON.stringify(passed);
       return a;
     },
+    sort: (field, shown) => attrs(env, "sort:" + place + "." + field, shown ?? null),
   };
 }
 
